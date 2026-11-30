@@ -21,8 +21,9 @@ When transferring a source snapshot, select tracked working-tree files with
 
 The **Update dependencies** workflow runs weekly on the default branch and can
 also be run from Actions. It opens separate PRs for the nixpkgs lock and the
-kernel source pin. The kernel job proposes newer `sheng-X.Y.Z` branches, checks
-the version against the upstream Makefile, and records the exact revision and
+kernel source pin. The kernel job proposes a newer `sheng-X.Y.Z` only when it
+is the upstream default branch. It checks the version against the upstream
+Makefile and records the exact revision and
 unpacked source hash. It retains the pinned Debian-sheng config.
 
 Enable scheduled workflows and allow GitHub Actions to create pull requests in
