@@ -11,12 +11,11 @@ permissions:
   contents: read
   pull-requests: read
 
-concurrency:
-  group: update-dependencies
-
 jobs:
   propose-update:
     if: github.event_name != 'push'
+    concurrency:
+      group: update-dependencies-propose-${{ matrix.dependency }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -24,19 +23,25 @@ jobs:
       matrix:
         dependency: [nixpkgs, kernel]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
-      - uses: cachix/install-nix-action@v31
+      - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
         with:
           extra_nix_config: experimental-features = nix-command flakes
       - name: Update the pinned source
         id: pins
         env:
           DEPENDENCY: ${{ matrix.dependency }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          existing=$(gh pr list --base main --head "automation/update-$DEPENDENCY" --json number --jq '.[0].number // empty')
+          if [[ -n "$existing" ]]; then
+            echo "PR #$existing is already open. Keeping its candidate and any manual fixes."
+            exit 0
+          fi
           case "$DEPENDENCY" in
             nixpkgs) nix flake update nixpkgs ;;
             kernel) bash scripts/update-kernel-source ;;
@@ -54,7 +59,7 @@ jobs:
           private-key: ${{ secrets.SHENG_UPDATE_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
-      - name: Create or update the PR
+      - name: Create the update PR
         if: steps.pins.outputs.changed == 'true'
         id: pr
         uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8
@@ -77,6 +82,8 @@ jobs:
 
   update-base:
     if: github.event_name == 'push'
+    concurrency:
+      group: update-dependencies-base
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -89,7 +96,7 @@ jobs:
         run: |
           set -euo pipefail
           candidates=$(gh pr list --base main --json number,headRefName,headRefOid,isCrossRepository,autoMergeRequest \
-            --jq '[.[] | select(.isCrossRepository == false and .autoMergeRequest != null and (.headRefName == "automation/update-nixpkgs" or .headRefName == "automation/update-kernel")) | {number, headRefOid}]')
+            --jq '[.[] | select(.isCrossRepository == false and .autoMergeRequest != null and (.headRefName | startswith("automation/update-"))) | {number, headRefOid}]')
           prs='[]'
           while read -r candidate; do
             head=$(jq -r .headRefOid <<< "$candidate")
@@ -117,6 +124,24 @@ jobs:
         run: |
           set -euo pipefail
           rows=$(jq -r '.[] | [.number, .headRefOid] | @tsv' <<< "$PRS")
+          failed=0
           while IFS=$'\t' read -r number head; do
-            gh api --method PUT "repos/$REPO/pulls/$number/update-branch" -f expected_head_sha="$head"
+            if result=$(gh api --method PUT "repos/$REPO/pulls/$number/update-branch" -f expected_head_sha="$head" 2>&1); then
+              continue
+            fi
+            if [[ "$result" == *'HTTP 422'* ]]; then
+              pr=$(gh api "repos/$REPO/pulls/$number")
+              if jq -e --arg head "$head" '.state != "open" or .head.sha != $head' <<< "$pr" >/dev/null; then
+                echo "::notice::PR #$number changed while its branch was being updated."
+                continue
+              fi
+              if jq -e '.mergeable == false' <<< "$pr" >/dev/null; then
+                echo "::warning::PR #$number conflicts with main. Resolve the conflict on the PR branch."
+                continue
+              fi
+            fi
+            printf '%s\n' "$result" >&2
+            echo "::error::Could not update PR #$number."
+            failed=1
           done <<< "$rows"
+          exit "$failed"

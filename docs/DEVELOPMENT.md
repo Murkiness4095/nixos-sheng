@@ -37,9 +37,9 @@ test them against the new base.
 
 If a required build fails, leave the PR open and keep the current pin on the
 default branch. Rerun transient download or runner failures against the same
-commit. For a reproducible failure, use a separate branch based on the
-candidate, fix the packaging or configuration, and rerun the same builds.
-The scheduled workflow owns its update branches and can replace their commits.
+commit. For a reproducible failure, fix the packaging or configuration on the
+candidate branch and rerun the same builds. The scheduled workflow leaves open
+update PRs in place so their fixes survive the next scheduled run.
 
 ---
 
