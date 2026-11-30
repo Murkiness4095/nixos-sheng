@@ -11,12 +11,11 @@ permissions:
   contents: read
   pull-requests: read
 
-concurrency:
-  group: update-dependencies
-
 jobs:
   propose-update:
     if: github.event_name != 'push'
+    concurrency:
+      group: update-dependencies-propose
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -77,6 +76,8 @@ jobs:
 
   update-base:
     if: github.event_name == 'push'
+    concurrency:
+      group: update-dependencies-base
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -89,7 +90,7 @@ jobs:
         run: |
           set -euo pipefail
           candidates=$(gh pr list --base main --json number,headRefName,headRefOid,isCrossRepository,autoMergeRequest \
-            --jq '[.[] | select(.isCrossRepository == false and .autoMergeRequest != null and (.headRefName == "automation/update-nixpkgs" or .headRefName == "automation/update-kernel")) | {number, headRefOid}]')
+            --jq '[.[] | select(.isCrossRepository == false and .autoMergeRequest != null and (.headRefName | startswith("automation/update-"))) | {number, headRefOid}]')
           prs='[]'
           while read -r candidate; do
             head=$(jq -r .headRefOid <<< "$candidate")
@@ -118,5 +119,7 @@ jobs:
           set -euo pipefail
           rows=$(jq -r '.[] | [.number, .headRefOid] | @tsv' <<< "$PRS")
           while IFS=$'\t' read -r number head; do
-            gh api --method PUT "repos/$REPO/pulls/$number/update-branch" -f expected_head_sha="$head"
+            if ! gh api --method PUT "repos/$REPO/pulls/$number/update-branch" -f expected_head_sha="$head"; then
+              echo "::warning::Failed to update PR #$number (likely merge conflict); manual resolution required."
+            fi
           done <<< "$rows"
