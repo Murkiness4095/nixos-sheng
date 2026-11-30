@@ -4,17 +4,19 @@ on:
   schedule:
     - cron: "23 2 * * 5"
   workflow_dispatch:
+  push:
+    branches: [main]
 
 permissions:
-  contents: write
-  pull-requests: write
-  actions: write
+  contents: read
+  pull-requests: read
 
 concurrency:
   group: update-dependencies
 
 jobs:
   propose-update:
+    if: github.event_name != 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -25,10 +27,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
       - uses: cachix/install-nix-action@v31
         with:
           extra_nix_config: experimental-features = nix-command flakes
       - name: Update the pinned source
+        id: pins
         env:
           DEPENDENCY: ${{ matrix.dependency }}
         run: |
@@ -38,25 +42,81 @@ jobs:
             kernel) bash scripts/update-kernel-source ;;
           esac
           git diff --check
+          if ! git diff --quiet; then
+            echo 'changed=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Get the update bot token
+        if: steps.pins.outputs.changed == 'true'
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
+          client-id: ${{ vars.SHENG_UPDATE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.SHENG_UPDATE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
       - name: Create or update the PR
+        if: steps.pins.outputs.changed == 'true'
         id: pr
         uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8
         with:
+          token: ${{ steps.app.outputs.token }}
           branch: automation/update-${{ matrix.dependency }}
           delete-branch: true
           title: "Update ${{ matrix.dependency }}"
           commit-message: "Update ${{ matrix.dependency }}"
           body: |
-            Scheduled dependency update. Check the native ARM64 builds and
-            validate boot, affected hardware and rollback on a candidate
-            generation before merging.
-      - name: Start native ARM64 builds
-        if: steps.pr.outputs.pull-request-operation == 'created' || steps.pr.outputs.pull-request-operation == 'updated'
+            Scheduled dependency update. GitHub squash-merges this PR after
+            the required native ARM64 checks pass on an up-to-date branch.
+      - name: Enable auto-merge
+        if: steps.pr.outputs.pull-request-number != ''
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          PR: ${{ steps.pr.outputs.pull-request-number }}
+          HEAD: ${{ steps.pr.outputs.pull-request-head-sha }}
+        run: gh pr merge "$PR" --auto --squash --match-head-commit "$HEAD"
+
+  update-base:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Find outdated automatic updates
+        id: pending
         env:
           GH_TOKEN: ${{ github.token }}
-          BRANCH: ${{ steps.pr.outputs.pull-request-branch }}
+          GH_REPO: ${{ github.repository }}
+          BASE: ${{ github.sha }}
         run: |
           set -euo pipefail
-          gh workflow run build.yml --ref "$BRANCH" -f image=none
-          gh workflow run build-dual.yml --ref "$BRANCH" -f image=none
-          gh workflow run efi.yml --ref "$BRANCH" -f task=install-bundle -f layout=both
+          candidates=$(gh pr list --base main --json number,headRefName,headRefOid,isCrossRepository,autoMergeRequest \
+            --jq '[.[] | select(.isCrossRepository == false and .autoMergeRequest != null and (.headRefName == "automation/update-nixpkgs" or .headRefName == "automation/update-kernel")) | {number, headRefOid}]')
+          prs='[]'
+          while read -r candidate; do
+            head=$(jq -r .headRefOid <<< "$candidate")
+            missing=$(gh api "repos/$GH_REPO/compare/$head...$BASE" --jq .ahead_by)
+            if (( missing > 0 )); then
+              prs=$(jq -c --argjson candidate "$candidate" '. + [$candidate]' <<< "$prs")
+            fi
+          done < <(jq -c '.[]' <<< "$candidates")
+          echo "prs=$prs" >> "$GITHUB_OUTPUT"
+      - name: Get the update bot token
+        if: steps.pending.outputs.prs != '[]'
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
+          client-id: ${{ vars.SHENG_UPDATE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.SHENG_UPDATE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Update candidate branches
+        if: steps.pending.outputs.prs != '[]'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPO: ${{ github.repository }}
+          PRS: ${{ steps.pending.outputs.prs }}
+        run: |
+          set -euo pipefail
+          rows=$(jq -r '.[] | [.number, .headRefOid] | @tsv' <<< "$PRS")
+          while IFS=$'\t' read -r number head; do
+            gh api --method PUT "repos/$REPO/pulls/$number/update-branch" -f expected_head_sha="$head"
+          done <<< "$rows"
