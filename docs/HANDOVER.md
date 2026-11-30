@@ -173,7 +173,24 @@ nix-env -p /nix/var/nix/profiles/system --set "$candidate"
 x86 主机默认 `packages.x86_64-linux` 没有这些板级镜像属性；可用完整
 `packages.aarch64-linux.*` 属性求值，不能把属性缺失误判为板级模块失效。
 
-两者另提供 `sheng-kernel-closure`；闭包中的归档仍叫 `sheng-system-closure.nar.zst`，以所属 artifact 区分模式。
+两条工作流都提供 `sheng-kernel-closure`。其中 `kernel-outputs.txt` 列出内核的全部
+Nix 输出，包括内核本体、模块和开发输出。归档为 `sheng-kernel-closure.nar.zst`。
+给个人配置复用时，在平板上进入个人 flake 目录，设置 `artifact` 为本地解压目录的
+绝对路径，再按实际主机名替换下面的 `sheng`。
+
+```sh
+drv=$(nix eval --raw '.#nixosConfigurations.sheng.config.boot.kernelPackages.kernel.drvPath')
+nix-store --query --outputs "$drv" | sort > expected-kernel-outputs.txt
+(
+  cd "$artifact" &&
+    sha256sum -c SHA256SUMS
+) &&
+  sort "$artifact/kernel-outputs.txt" | cmp expected-kernel-outputs.txt - &&
+  zstd -dc "$artifact/sheng-kernel-closure.nar.zst" | sudo nix-store --import
+```
+
+从对应仓库的成功 CI 下载产物。只有输出路径全部匹配时才导入，然后按原方式 rebuild。
+完整系统闭包使用 `sheng-system-closure.nar.zst`，参见上面的单、双系统 artifact 名称。
 代码 push 到 main 默认运行两种，手动触发按 workflow 分别选择，没有一个单/双系统下拉框。
 重编内核优先使用 CI；已有内核闭包跨分支复用是缓存优化，新的输出路径仍需真正构建。
 缓存上传收尾可能比产物生成晚，核对 artifact 已出现和整条 CI 成功是两项不同检查。
