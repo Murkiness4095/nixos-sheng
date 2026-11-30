@@ -2,7 +2,7 @@ name: Update dependencies
 
 on:
   schedule:
-    - cron: "23 2 * * 1"
+    - cron: "23 2 * * 5"
   workflow_dispatch:
 
 permissions:
