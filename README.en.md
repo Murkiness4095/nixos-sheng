@@ -18,6 +18,7 @@ The project has verified boot, standard NixOS rebuilds, generation rollback, swi
 | Check hardware coverage or choose the next task | [Hardware validation](docs/peripheral-validation.en.md), [roadmap](TODO.en.md) |
 
 GitHub Actions runs `build` for single-system configurations and `build-dual` for dual-system configurations. Pushes and pull requests run checks and export update closures. To build an installation image, run the matching workflow manually and select `tty`, `kde`, or `gnome` in the `image` field. The default `none` exports update closures only. Installed systems can use `nixos-rebuild boot` to add a generation.
+To update a personal configuration without compiling its kernel locally, follow the [CI kernel closure guide](docs/kernel-update.en.md).
 Temporary EFI probes and the VM check are under **EFI experiments**. [Workflow options](docs/efi-probe.md#actions-里选哪个)
 Regular images use extlinux and EFI bundles use systemd-boot. Both minimal personal configuration templates provide EFI and extlinux targets for single-system and dual-boot layouts. Select the target that matches your installation. To switch from extlinux to EFI in place, follow the [EFI installation and migration guide](docs/efi-install.en.md).
 For a `tty` image, set `tty_username` to create and automatically log in as a regular user. The default is `root`.
