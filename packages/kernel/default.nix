@@ -24,11 +24,11 @@
 }@args:
 
 let
+  source = builtins.fromJSON (builtins.readFile ./source.json);
   rawSrc = fetchFromGitHub {
     owner = "ianchb";
     repo = "sm8550-mainline";
-    rev = "87ac0f2347eb433933841e6854950dd90e96e6b2"; # sheng-7.3.4
-    hash = "sha256-Qb1+c0fHaVlR6qw4Os7toXiRRk6q8j3yI1Q3ABEFeEI=";
+    inherit (source) rev hash;
   };
 
   # Debug instrumentation for the U-Boot DSI work.
@@ -145,7 +145,7 @@ let
     installPhase = "cp -r . $out";
   };
 
-  version = "7.3.4-sheng";
+  version = "${source.version}-sheng";
 
   baseConfig = fetchurl {
     url = "https://raw.githubusercontent.com/ianchb/debian-sheng/a93aaa1eff77a2bf0552b8dafaa35c1e0880317f/sm8550.config";
@@ -232,7 +232,7 @@ linuxManualConfig (
 
     # sm8550.config sets CONFIG_LOCALVERSION="-sm8550", so kernelrelease is
     # 7.3.4-sm8550, not 7.3.4-sheng.
-    modDirVersion = "7.3.4-sm8550";
+    modDirVersion = "${source.version}-sm8550";
 
     allowImportFromDerivation = true;
 

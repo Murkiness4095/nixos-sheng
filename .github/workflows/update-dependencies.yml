@@ -1,0 +1,62 @@
+name: Update dependencies
+
+on:
+  schedule:
+    - cron: "23 2 * * 5"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+concurrency:
+  group: update-dependencies
+
+jobs:
+  propose-update:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        dependency: [nixpkgs, kernel]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: experimental-features = nix-command flakes
+      - name: Update the pinned source
+        env:
+          DEPENDENCY: ${{ matrix.dependency }}
+        run: |
+          set -euo pipefail
+          case "$DEPENDENCY" in
+            nixpkgs) nix flake update nixpkgs ;;
+            kernel) bash scripts/update-kernel-source ;;
+          esac
+          git diff --check
+      - name: Create or update the PR
+        id: pr
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8
+        with:
+          branch: automation/update-${{ matrix.dependency }}
+          delete-branch: true
+          title: "Update ${{ matrix.dependency }}"
+          commit-message: "Update ${{ matrix.dependency }}"
+          body: |
+            Scheduled dependency update. Check the native ARM64 builds and
+            validate boot, affected hardware and rollback on a candidate
+            generation before merging.
+      - name: Start native ARM64 builds
+        if: steps.pr.outputs.pull-request-operation == 'created' || steps.pr.outputs.pull-request-operation == 'updated'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.pr.outputs.pull-request-branch }}
+        run: |
+          set -euo pipefail
+          gh workflow run build.yml --ref "$BRANCH" -f image=none
+          gh workflow run build-dual.yml --ref "$BRANCH" -f image=none
+          gh workflow run efi.yml --ref "$BRANCH" -f task=install-bundle -f layout=both
