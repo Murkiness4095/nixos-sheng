@@ -114,8 +114,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          kernel=$(nix eval --raw .#nixosConfigurations.sheng.config.boot.kernelPackages.kernel.outPath)
-          if nix path-info "$kernel" >/dev/null 2>&1; then
+          drv=$(nix eval --raw .#nixosConfigurations.sheng.config.boot.kernelPackages.kernel.drvPath)
+          outputs=$(nix-store --query --outputs "$drv")
+          mapfile -t kernel_outputs <<< "$outputs"
+          if nix path-info "${kernel_outputs[@]}" >/dev/null 2>&1; then
             exit 0
           fi
           if ! previous=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty'); then
@@ -127,19 +129,29 @@ jobs:
             exit 0
           fi
           (cd seed-kernel && sha256sum -c SHA256SUMS)
+          for output in "${kernel_outputs[@]}"; do
+            if ! grep -Fxq -- "$output" seed-kernel/store-paths.txt; then
+              echo "Previous artifact does not contain $output; building missing outputs."
+              exit 0
+            fi
+          done
           zstd -dc seed-kernel/sheng-kernel-closure.nar.zst | sudo "$(command -v nix-store)" --import > seed-kernel/imported-paths.txt
+          nix path-info "${kernel_outputs[@]}" >/dev/null
 
       - name: Export kernel closure for device rebuilds
         run: |
           set -euo pipefail
-          nix build -L .#nixosConfigurations.sheng.config.boot.kernelPackages.kernel -o result-kernel
           mkdir -p kernel-artifacts
-          nix path-info -r ./result-kernel > kernel-artifacts/store-paths.txt
-          nix-store --export $(cat kernel-artifacts/store-paths.txt) | zstd -T0 -3 -o kernel-artifacts/sheng-kernel-closure.nar.zst
+          nix build -L '.#nixosConfigurations.sheng.config.boot.kernelPackages.kernel^*' \
+            -o result-kernel --print-out-paths > kernel-artifacts/kernel-outputs.txt
+          mapfile -t kernel_outputs < kernel-artifacts/kernel-outputs.txt
+          nix path-info -r "${kernel_outputs[@]}" > kernel-artifacts/store-paths.txt
+          mapfile -t closure < kernel-artifacts/store-paths.txt
+          nix-store --export "${closure[@]}" | zstd -T0 -3 -o kernel-artifacts/sheng-kernel-closure.nar.zst
           nix eval --raw .#nixosConfigurations.sheng.config.boot.kernelPackages.kernel.outPath > kernel-artifacts/kernel-path.txt
           git rev-parse HEAD > kernel-artifacts/revision.txt
           cp flake.lock kernel-artifacts/flake.lock
-          (cd kernel-artifacts && sha256sum sheng-kernel-closure.nar.zst > SHA256SUMS)
+          (cd kernel-artifacts && sha256sum sheng-kernel-closure.nar.zst kernel-outputs.txt store-paths.txt > SHA256SUMS)
 
       - name: Upload kernel closure
         uses: actions/upload-artifact@v4
