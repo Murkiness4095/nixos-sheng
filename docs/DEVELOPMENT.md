@@ -26,11 +26,14 @@ is the upstream default branch. It checks the version against the upstream
 Makefile and records the exact revision and
 unpacked source hash. It retains the pinned Debian-sheng config.
 
-Enable scheduled workflows and allow GitHub Actions to create pull requests in
-the repository's Actions settings. The workflow dispatches the single and dual
-builds and both EFI install-bundle builds against the update branch. Check the
-run commit against the PR head and record boot, affected peripherals, and
-rollback on a candidate generation before merging.
+Enable scheduled workflows and repository auto-merge. Install a GitHub App
+on this repository with write access to Contents and Pull requests. Set
+`SHENG_UPDATE_APP_CLIENT_ID` as an Actions variable and
+`SHENG_UPDATE_APP_PRIVATE_KEY` as an Actions secret. The App opens the PR
+so its required single, dual and EFI checks run on the `pull_request` event.
+GitHub squash-merges the PR once those checks pass. A push to the default
+branch brings any remaining auto-merge candidates up to date and lets GitHub
+test them against the new base.
 
 If a required build fails, leave the PR open and keep the current pin on the
 default branch. Rerun transient download or runner failures against the same
