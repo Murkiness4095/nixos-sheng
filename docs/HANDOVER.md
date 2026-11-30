@@ -130,7 +130,8 @@ sudo reboot
 不要直接搬入 x86 的 `linuxPackages_latest`、systemd-boot/EFI、NVIDIA 或 x86 磁盘布局模块。
 通过 `follows` 改用用户自己的 Nixpkgs 会改变验证基线，仓库 CI 不能证明所有自定义组合都兼容。
 
-设备本地已有输出时可以正常 rebuild；若新内核未命中可用缓存，应先走 GitHub ARM CI。
+个人配置更新时，按[内核闭包更新指南](kernel-update.md)更新锁文件、导入匹配的 CI 内核闭包并 rebuild。
+下面是部署 CI 系统闭包的另一种流程。
 CI artifact 不是自动注册的 Nix binary cache。下载闭包后检查来源和 `SHA256SUMS`，在目标机执行：
 
 ```sh
@@ -173,23 +174,7 @@ nix-env -p /nix/var/nix/profiles/system --set "$candidate"
 x86 主机默认 `packages.x86_64-linux` 没有这些板级镜像属性；可用完整
 `packages.aarch64-linux.*` 属性求值，不能把属性缺失误判为板级模块失效。
 
-两条工作流都提供 `sheng-kernel-closure`。其中 `kernel-outputs.txt` 列出内核的全部
-Nix 输出，包括内核本体、模块和开发输出。归档为 `sheng-kernel-closure.nar.zst`。
-给个人配置复用时，在平板上进入个人 flake 目录，设置 `artifact` 为本地解压目录的
-绝对路径，再按实际主机名替换下面的 `sheng`。
-
-```sh
-drv=$(nix eval --raw '.#nixosConfigurations.sheng.config.boot.kernelPackages.kernel.drvPath')
-nix-store --query --outputs "$drv" | sort > expected-kernel-outputs.txt
-(
-  cd "$artifact" &&
-    sha256sum -c SHA256SUMS
-) &&
-  sort "$artifact/kernel-outputs.txt" | cmp expected-kernel-outputs.txt - &&
-  zstd -dc "$artifact/sheng-kernel-closure.nar.zst" | sudo nix-store --import
-```
-
-从对应仓库的成功 CI 下载产物。只有输出路径全部匹配时才导入，然后按原方式 rebuild。
+两条工作流都提供 `sheng-kernel-closure`。下载、校验和导入见[内核闭包更新指南](kernel-update.md)。
 完整系统闭包使用 `sheng-system-closure.nar.zst`，参见上面的单、双系统 artifact 名称。
 代码 push 到 main 默认运行两种，手动触发按 workflow 分别选择，没有一个单/双系统下拉框。
 重编内核优先使用 CI；已有内核闭包跨分支复用是缓存优化，新的输出路径仍需真正构建。
