@@ -2,10 +2,6 @@ name: EFI experiments
 
 on:
   pull_request:
-    paths:
-      - ".github/workflows/efi.yml"
-      - "modules/efi-install-image.nix"
-      - "tests/systemd-boot-generations.nix"
   workflow_dispatch:
     inputs:
       esp_size_mib:
@@ -17,7 +13,7 @@ on:
         description: Root layout for the hardware generation closure
         type: choice
         default: single
-        options: [single, dual]
+        options: [single, dual, both]
       task:
         description: EFI experiment to run
         type: choice
@@ -29,14 +25,35 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    outputs:
+      efi: ${{ steps.paths.outputs.efi }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: paths
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet "$BASE" HEAD -- flake.lock packages/kernel \
+            .github/workflows/efi.yml modules/efi-install-image.nix tests/systemd-boot-generations.nix; then
+            echo 'efi=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'efi=true' >> "$GITHUB_OUTPUT"
+          fi
   install-bundle:
-    if: ${{ inputs.task == 'install-bundle' || github.event_name == 'pull_request' }}
+    needs: changes
+    if: ${{ !cancelled() && (inputs.task == 'install-bundle' || needs.changes.outputs.efi == 'true') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        layout: ${{ fromJSON(github.event_name == 'pull_request' && '["single","dual"]' || format('["{0}"]', inputs.layout)) }}
+        layout: ${{ fromJSON((github.event_name == 'pull_request' || inputs.layout == 'both') && '["single","dual"]' || format('["{0}"]', inputs.layout)) }}
     steps:
       - uses: actions/checkout@v4
       - uses: cachix/install-nix-action@v31
@@ -45,7 +62,7 @@ jobs:
       - name: Build matching rootfs, ESP and U-Boot images
         env:
           LAYOUT: ${{ matrix.layout }}
-          ESP_SIZE_MIB: ${{ inputs.esp_size_mib || (matrix.layout == 'single' && '512' || '1024') }}
+          ESP_SIZE_MIB: ${{ (inputs.layout != 'both' && inputs.esp_size_mib) || (matrix.layout == 'single' && '512' || '1024') }}
         run: |
           set -euo pipefail
           case "$LAYOUT" in
@@ -79,6 +96,22 @@ jobs:
           path: bundle/
           if-no-files-found: error
           compression-level: 0
+
+  efi-check:
+    name: EFI install bundles
+    if: ${{ always() && (github.event_name == 'pull_request' || (inputs.task == 'install-bundle' && inputs.layout == 'both')) }}
+    needs: [changes, install-bundle]
+    runs-on: ubuntu-24.04
+    env:
+      CHANGES: ${{ needs.changes.result }}
+      EFI_CHANGED: ${{ needs.changes.outputs.efi }}
+      BUNDLES: ${{ needs.install-bundle.result }}
+    steps:
+      - run: |
+          if [[ "$CHANGES" == success && "$EFI_CHANGED" == false && "$BUNDLES" == skipped ]]; then
+            exit 0
+          fi
+          test "$BUNDLES" = success
 
   internal-esp:
     if: ${{ inputs.task == 'internal-esp' }}

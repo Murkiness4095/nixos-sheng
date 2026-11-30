@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+source_file=packages/kernel/source.json
+upstream=https://github.com/ianchb/sm8550-mainline
+pinned_version=$(jq -er .version "$source_file")
+
+# The upstream uses versioned branches, including a few named WIP variants.
+refs=$(git ls-remote --heads "$upstream.git" 'refs/heads/sheng-*')
+candidate=$(awk '$2 ~ /^refs\/heads\/sheng-[0-9]+\.[0-9]+\.[0-9]+$/ {
+  sub(/^refs\/heads\/sheng-/, "", $2)
+  print $2, $1
+}' <<< "$refs" | sort -k1,1V | tail -n 1)
+read -r version rev <<< "$candidate"
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && $rev =~ ^[0-9a-f]{40}$ ]]
+
+if [[ $version == "$pinned_version" || $(printf '%s\n' "$version" "$pinned_version" | sort -V | tail -n 1) != "$version" ]]; then
+  echo "No newer upstream kernel version than $pinned_version"
+  exit 0
+fi
+
+makefile=$(curl --fail --silent --show-error --retry 3 \
+  "https://raw.githubusercontent.com/ianchb/sm8550-mainline/$rev/Makefile")
+declared_version=$(awk '
+  $1 == "VERSION" && $2 == "=" { major = $3 }
+  $1 == "PATCHLEVEL" && $2 == "=" { minor = $3 }
+  $1 == "SUBLEVEL" && $2 == "=" { patch = $3 }
+  $1 == "EXTRAVERSION" && $2 == "=" { extra = $3; exit }
+  END { print major "." minor "." patch extra }
+' <<< "$makefile")
+if [[ $declared_version != "$version" ]]; then
+  echo "Upstream Makefile version $declared_version does not match sheng-$version" >&2
+  exit 1
+fi
+
+hash=$(nix-prefetch-url --unpack "$upstream/archive/$rev.tar.gz")
+hash=$(nix hash convert --hash-algo sha256 --to sri "$hash")
+jq -n --arg version "$version" --arg rev "$rev" --arg hash "$hash" \
+  '{version: $version, rev: $rev, hash: $hash}' > "$source_file"

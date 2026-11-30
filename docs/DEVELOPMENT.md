@@ -17,6 +17,26 @@ copy ignored private evidence under `artifacts/` into a store source snapshot.
 When transferring a source snapshot, select tracked working-tree files with
 `git ls-files`; never archive the whole workspace or upload debug backups.
 
+## Dependency update PRs
+
+The **Update dependencies** workflow runs weekly on the default branch and can
+also be run from Actions. It opens separate PRs for the nixpkgs lock and the
+kernel source pin. The kernel job proposes newer `sheng-X.Y.Z` branches, checks
+the version against the upstream Makefile, and records the exact revision and
+unpacked source hash. It retains the pinned Debian-sheng config.
+
+Enable scheduled workflows and allow GitHub Actions to create pull requests in
+the repository's Actions settings. The workflow dispatches the single and dual
+builds and both EFI install-bundle builds against the update branch. Check the
+run commit against the PR head and record boot, affected peripherals, and
+rollback on a candidate generation before merging.
+
+If a required build fails, leave the PR open and keep the current pin on the
+default branch. Rerun transient download or runner failures against the same
+commit. For a reproducible failure, use a separate branch based on the
+candidate, fix the packaging or configuration, and rerun the same builds.
+The scheduled workflow owns its update branches and can replace their commits.
+
 ---
 
 ## Repository layout

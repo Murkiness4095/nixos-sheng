@@ -34,6 +34,7 @@ permissions:
 
 jobs:
   build:
+    name: Single-system ARM64
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 180
     steps:
@@ -104,8 +105,9 @@ jobs:
           v=$(nix eval --raw '.#nixosConfigurations.sheng.config.boot.kernelPackages.kernel.version')
           m=$(nix eval --raw '.#nixosConfigurations.sheng.config.boot.kernelPackages.kernel.modDirVersion')
           echo "kernel.version=$v modDirVersion=$m"
-          test "$v" = "7.3.4-sheng"
-          test "$m" = "7.3.4-sm8550"
+          version=$(jq -er .version packages/kernel/source.json)
+          test "$v" = "$version-sheng"
+          test "$m" = "$version-sm8550"
 
       - name: Restore kernel closure from a successful build
         env:
