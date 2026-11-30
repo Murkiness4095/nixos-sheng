@@ -30,7 +30,7 @@ EFI 临时启动与虚拟机验证的选项见 [EFI 实验说明](docs/efi-probe
 手动运行时先选择单系统或双系统工作流，再用 `image` 选择 `tty`、`kde` 或 `gnome`。
 构建 `tty` 时可填写 `tty_username`。默认 `root`，填写其他用户名会创建普通用户并自动登录。
 默认 `none` 只生成更新用闭包。普通提交和 PR 跑检查并导出闭包，跳过安装镜像。
-已安装的设备可按[用 CI 内核闭包更新 NixOS](docs/kernel-update.md)更新个人配置并跳过本地内核编译。
+已安装的设备可按[内核更新指南](docs/kernel-update.md)配置 Cachix，更新个人配置时自动下载匹配的预编译内核。
 
 刷写前先确认模式：现有 `fastboot-flash`、`flash-uboot` 会写两个 boot 槽，`flash-rootfs` 会擦写
 `userdata`，均不能直接用于保留 Android 的双系统安装。双系统请按独立指南操作。

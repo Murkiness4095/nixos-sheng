@@ -6,6 +6,23 @@ This guide is for an installed `nixos-sheng` tablet with a personal flake. Nativ
 
 The same kernel version can require a new closure. Changes to nixpkgs, the toolchain, kernel configuration, or patches can change the Nix store paths. Reuse requires an exact match for every kernel output.
 
+## Recommended setup: Cachix
+
+Add these settings to the tablet's personal NixOS host module. Activate the configuration once with your current lock file so the Nix daemon picks up the cache URL and public key.
+
+```nix
+nix.settings = {
+  extra-substituters = [ "https://nixos-sheng.cachix.org" ];
+  extra-trusted-public-keys = [
+    "nixos-sheng.cachix.org-1:sZk2C+LKVnPSRyGGprFft8ZFXUF07Hr/XiQFOyOp+yY="
+  ];
+};
+```
+
+The [build workflow](https://github.com/Murkiness4095/nixos-sheng/actions/workflows/build.yml) on `main` publishes the kernel, modules, and development outputs to the public [nixos-sheng cache](https://app.cachix.org/cache/nixos-sheng). The cache serves single-system and dual-boot installations using extlinux or EFI when their kernel output paths match.
+
+For later updates, update your lock file in step 1, confirm **Publish kernel outputs to Cachix** succeeded for the corresponding build, then preview and rebuild in step 4. Nix downloads matching outputs automatically. If the preview still plans to compile the sheng kernel, check the publishing status and your configuration. Steps 2 and 3 describe the matching artifact fallback.
+
 ## 1. Update the personal lock file on the tablet
 
 From your personal configuration repository, record the current working generation and check for local edits. Set `host` to the name under `nixosConfigurations` in your flake.
@@ -80,4 +97,4 @@ If your personal configuration provides `just boot` or `just os`, you can keep u
 
 After reboot, run `nixos-version`, `uname -r`, and `readlink -f /run/booted-system` to confirm the expected generation. To roll back, select the previous known-good generation in your boot menu, or run `sudo nixos-rebuild boot --rollback` and reboot.
 
-CI artifacts currently require a manual download and import. Subsequent rebuilds with the same kernel output paths reuse the files as long as they remain valid in the Nix store.
+Cachix downloads and manual imports both place outputs in your local store. Subsequent rebuilds with the same output paths reuse them as long as they remain valid.

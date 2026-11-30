@@ -6,6 +6,23 @@
 
 内核版本号相同也可能需要新闭包。nixpkgs、工具链、内核配置或补丁变化都可能改变 Nix store 路径。是否能复用，以全部输出路径是否匹配为准。
 
+## 推荐方式：配置 Cachix
+
+在平板的个人 NixOS 主机模块中加入以下设置，并先用当前锁文件激活一次，让 Nix daemon 读取缓存地址和公钥。
+
+```nix
+nix.settings = {
+  extra-substituters = [ "https://nixos-sheng.cachix.org" ];
+  extra-trusted-public-keys = [
+    "nixos-sheng.cachix.org-1:sZk2C+LKVnPSRyGGprFft8ZFXUF07Hr/XiQFOyOp+yY="
+  ];
+};
+```
+
+`main` 的 [build 工作流](https://github.com/Murkiness4095/nixos-sheng/actions/workflows/build.yml) 将内核、模块和开发输出发布到 [nixos-sheng 缓存](https://app.cachix.org/cache/nixos-sheng)。平板可直接读取公开缓存。此缓存适用于输出路径匹配的 extlinux 和 EFI 单、双系统配置。
+
+之后按第 1 步更新个人锁文件，确认对应 CI 的 **Publish kernel outputs to Cachix** 成功，再按第 4 步预览并 rebuild。命中缓存时，Nix 自动下载这些输出。若预览仍计划编译 sheng 内核，先核对发布状态和配置，再用第 2～3 步手动导入匹配产物。
+
 ## 1. 在平板更新个人锁文件
 
 在个人配置仓库里操作。下面以 flake 主机名 `sheng` 为例，按实际配置修改。先记录当前可用世代并检查工作区改动。
@@ -80,4 +97,4 @@ sudo nixos-rebuild boot --flake ".#$host" && sudo reboot
 
 重启后运行 `nixos-version`、`uname -r` 和 `readlink -f /run/booted-system`。确认启动的是预期的新世代。需要回退时，在当前启动菜单选择原先可用的世代，或执行 `sudo nixos-rebuild boot --rollback` 后重启。
 
-当前 CI artifact 需要手动下载与导入。保持同一份锁文件和内核配置时，只要 store 中的输出仍有效，后续 rebuild 会直接复用。
+手动导入和 Cachix 下载都会把输出放入本机 store。只要这些输出仍有效，且内核的构建路径不变，后续 rebuild 会直接复用。
