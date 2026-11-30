@@ -98,20 +98,21 @@ jobs:
           compression-level: 0
 
   efi-check:
-    name: EFI install bundles
+    name: ${{ (github.event_name == 'pull_request' || inputs.layout == 'both') && 'EFI install bundles' || 'EFI install bundle summary' }}
     if: ${{ always() && (github.event_name == 'pull_request' || (inputs.task == 'install-bundle' && inputs.layout == 'both')) }}
-    needs: [changes, install-bundle]
+    needs: [changes, install-bundle, efi-generations]
     runs-on: ubuntu-24.04
     env:
       CHANGES: ${{ needs.changes.result }}
       EFI_CHANGED: ${{ needs.changes.outputs.efi }}
       BUNDLES: ${{ needs.install-bundle.result }}
+      GENERATIONS: ${{ needs.efi-generations.result }}
     steps:
       - run: |
           if [[ "$CHANGES" == success && "$EFI_CHANGED" == false && "$BUNDLES" == skipped ]]; then
             exit 0
           fi
-          test "$BUNDLES" = success
+          test "$BUNDLES" = success && test "$GENERATIONS" = success
 
   internal-esp:
     if: ${{ inputs.task == 'internal-esp' }}
@@ -174,7 +175,8 @@ jobs:
           path: result-probe/boot.img
           if-no-files-found: error
   efi-generations:
-    if: ${{ github.event_name == 'pull_request' || inputs.task == 'generations' }}
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.outputs.efi == 'true' || inputs.task == 'generations' || (inputs.task == 'install-bundle' && inputs.layout == 'both')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
