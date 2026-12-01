@@ -55,6 +55,17 @@
       };
       ttyUser = (import ./image-settings.nix).ttyUserName or "root";
 
+      efiInstall = base: name: extraModules: base.extendModules {
+        modules = [
+          ./modules/efi-install-image.nix
+          ({ lib, ... }: { networking.hostName = lib.mkForce name; })
+        ] ++ extraModules;
+      };
+      efiDesktopInstall = base: name: desktopModule: efiInstall base name [
+        ./modules/desktop-image.nix
+        desktopModule
+      ];
+
       sheng = self.lib.shengSystem {
         inherit nixpkgs;
         modules = [ (ttyAccount ttyUser) ];
@@ -245,20 +256,12 @@
       nixosConfigurations.sheng-dual-efi-tmpfs = self.nixosConfigurations.sheng-dual-efi-generations.extendModules {
         modules = [ { sheng.rootfs.tmpfsRoot.enable = true; } ];
       };
-      nixosConfigurations.sheng-efi-install = self.nixosConfigurations.sheng-efi-generations.extendModules {
-        modules = [
-          (ttyAccount ttyUser)
-          ./modules/efi-install-image.nix
-          ({ lib, ... }: { networking.hostName = lib.mkForce "sheng-efi-install"; })
-        ];
-      };
-      nixosConfigurations.sheng-dual-efi-install = self.nixosConfigurations.sheng-dual-efi-generations.extendModules {
-        modules = [
-          (ttyAccount ttyUser)
-          ./modules/efi-install-image.nix
-          ({ lib, ... }: { networking.hostName = lib.mkForce "sheng-dual-efi-install"; })
-        ];
-      };
+      nixosConfigurations.sheng-efi-install = efiInstall self.nixosConfigurations.sheng-efi-generations "sheng-efi-install" [ (ttyAccount ttyUser) ];
+      nixosConfigurations.sheng-dual-efi-install = efiInstall self.nixosConfigurations.sheng-dual-efi-generations "sheng-dual-efi-install" [ (ttyAccount ttyUser) ];
+      nixosConfigurations.sheng-efi-install-kde = efiDesktopInstall self.nixosConfigurations.sheng-efi-generations "sheng-efi-install-kde" ./modules/desktop-kde.nix;
+      nixosConfigurations.sheng-efi-install-gnome = efiDesktopInstall self.nixosConfigurations.sheng-efi-generations "sheng-efi-install-gnome" ./modules/desktop-gnome.nix;
+      nixosConfigurations.sheng-dual-efi-install-kde = efiDesktopInstall self.nixosConfigurations.sheng-dual-efi-generations "sheng-dual-efi-install-kde" ./modules/desktop-kde.nix;
+      nixosConfigurations.sheng-dual-efi-install-gnome = efiDesktopInstall self.nixosConfigurations.sheng-dual-efi-generations "sheng-dual-efi-install-gnome" ./modules/desktop-gnome.nix;
       nixosConfigurations.sheng-efi-tty = self.lib.shengSystem {
         inherit nixpkgs;
         modules = [ (ttyAccount "nixos") ];
