@@ -26,9 +26,9 @@ fi
 title="NixOS-sheng · Linux $version-sheng · ${tag#sheng-$version-}"
 
 cat > "$work/notes" <<NOTES
-小米平板 6S Pro（sheng）的 NixOS EFI 安装预览，包含 TTY、KDE Plasma 和 GNOME。桌面登录与扬声器实听仍待社区验证。
+小米平板 6S Pro（sheng）的 NixOS EFI 安装包，包含 TTY、KDE Plasma 和 GNOME。桌面登录与扬声器实听仍待社区验证。
 
-NixOS EFI installation preview for the Xiaomi Pad 6S Pro (sheng), with TTY, KDE Plasma and GNOME. Desktop login and speaker playback await community validation.
+NixOS EFI installation bundles for the Xiaomi Pad 6S Pro (sheng), with TTY, KDE Plasma and GNOME. Desktop login and speaker playback await community validation.
 
 | 安装包 / Bundle | 根分区 / Root PARTLABEL | 布局 / Layout |
 | --- | --- | --- |
@@ -57,13 +57,12 @@ release_id=$(RELEASE_TAG="$tag" gh api --paginate "repos/$GITHUB_REPOSITORY/rele
   --jq '.[] | select(.tag_name == env.RELEASE_TAG) | .id')
 if [[ -z "$release_id" ]]; then
   gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag \
-    --title "$title" --notes-file "$work/notes" --draft --prerelease
+    --title "$title" --notes-file "$work/notes" --draft
   release_id=$(RELEASE_TAG="$tag" gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
     --jq '.[] | select(.tag_name == env.RELEASE_TAG) | .id')
 fi
 endpoint="repos/$GITHUB_REPOSITORY/releases/$release_id"
 if [[ $(gh api "$endpoint" --jq .draft) == false ]]; then
-  test "$(gh api "$endpoint" --jq .prerelease)" = true
   echo "$tag is already published"
   exit 0
 fi
@@ -124,4 +123,4 @@ gh release upload "$tag" --repo "$GITHUB_REPOSITORY" "$work/SHA256SUMS" --clobbe
 ) > "$work/expected-assets"
 gh api "$endpoint" --jq '.assets[] | [.name,.digest] | @tsv' | LC_ALL=C sort > "$work/uploaded-assets"
 diff -u "$work/expected-assets" "$work/uploaded-assets"
-gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
+gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease=false

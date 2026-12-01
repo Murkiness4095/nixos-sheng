@@ -31,7 +31,7 @@ EFI 临时启动与虚拟机验证的选项见 [EFI 实验说明](docs/efi-probe
 手动运行时先选择单系统或双系统工作流，再用 `image` 选择 `tty`、`kde` 或 `gnome`。
 构建 `tty` 时可填写 `tty_username`。默认 `root`，填写其他用户名会创建普通用户并自动登录。
 默认 `none` 只生成更新用闭包。普通提交和 PR 跑检查并导出闭包。
-只有 `packages/kernel/source.json` 中的内核版本或源码提交变更进入 `main` 时，才自动发布 [EFI 安装预览](https://github.com/Murkiness4095/nixos-sheng/releases)。
+只有 `packages/kernel/source.json` 中的内核版本或源码提交变更进入 `main` 时，才自动发布 [EFI 安装包](https://github.com/Murkiness4095/nixos-sheng/releases)。CI 校验完毕后直接公开正式 Release。
 单系统 `userdata` 和双系统 `linux` 各提供 TTY、KDE Plasma、GNOME 安装包及对应系统闭包。六套产物和 EFI 世代回归均通过后，与内核闭包、校验和一同发布。手动构建、其他依赖更新和文档修改不发 Release。
 已安装的设备可按[内核更新指南](docs/kernel-update.md)配置 Cachix，更新个人配置时自动下载匹配的预编译内核。
 
