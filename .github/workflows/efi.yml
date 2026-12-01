@@ -2,6 +2,9 @@ name: EFI experiments
 
 on:
   pull_request:
+  push:
+    branches: [main]
+    paths: [packages/kernel/source.json]
   workflow_dispatch:
     inputs:
       esp_size_mib:
@@ -26,10 +29,11 @@ permissions:
 
 jobs:
   changes:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-24.04
     outputs:
       efi: ${{ steps.paths.outputs.efi }}
+      kernel_release: ${{ steps.paths.outputs.kernel_release }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,8 +41,17 @@ jobs:
       - id: paths
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            old=$(git show "$BEFORE:packages/kernel/source.json" | jq -ce '[.version, .rev]')
+            new=$(jq -ce '[.version, .rev]' packages/kernel/source.json)
+            if [[ "$old" != "$new" ]]; then
+              echo 'kernel_release=true' >> "$GITHUB_OUTPUT"
+            fi
+            exit 0
+          fi
           if git diff --quiet "$BASE" HEAD -- flake.lock packages/kernel \
             .github/workflows/efi.yml modules/efi-install-image.nix tests/systemd-boot-generations.nix; then
             echo 'efi=false' >> "$GITHUB_OUTPUT"
@@ -47,13 +60,13 @@ jobs:
           fi
   install-bundle:
     needs: changes
-    if: ${{ !cancelled() && (inputs.task == 'install-bundle' || needs.changes.outputs.efi == 'true') }}
+    if: ${{ !cancelled() && (inputs.task == 'install-bundle' || needs.changes.outputs.efi == 'true' || needs.changes.outputs.kernel_release == 'true') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        layout: ${{ fromJSON((github.event_name == 'pull_request' || inputs.layout == 'both') && '["single","dual"]' || format('["{0}"]', inputs.layout)) }}
+        layout: ${{ fromJSON((github.event_name != 'workflow_dispatch' || inputs.layout == 'both') && '["single","dual"]' || format('["{0}"]', inputs.layout)) }}
     steps:
       - uses: actions/checkout@v4
       - uses: cachix/install-nix-action@v31
@@ -65,7 +78,7 @@ jobs:
       - name: Build matching rootfs, ESP and U-Boot images
         env:
           LAYOUT: ${{ matrix.layout }}
-          ESP_SIZE_MIB: ${{ (inputs.layout != 'both' && inputs.esp_size_mib) || (matrix.layout == 'single' && '512' || '1024') }}
+          ESP_SIZE_MIB: ${{ (github.event_name == 'workflow_dispatch' && inputs.layout != 'both' && inputs.esp_size_mib) || (matrix.layout == 'single' && '512' || '1024') }}
         run: |
           set -euo pipefail
           case "$LAYOUT" in
@@ -116,6 +129,28 @@ jobs:
             exit 0
           fi
           test "$BUNDLES" = success && test "$GENERATIONS" = success
+
+  kernel-release:
+    needs: [changes, install-bundle, efi-generations]
+    if: github.event_name == 'push' && needs.changes.outputs.kernel_release == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: sheng-kernel-release-${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: sheng-efi-install-*
+          path: bundles
+      - name: Publish checked TTY bundles
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/publish-kernel-release bundles
 
   internal-esp:
     if: ${{ inputs.task == 'internal-esp' }}
@@ -179,7 +214,7 @@ jobs:
           if-no-files-found: error
   efi-generations:
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.outputs.efi == 'true' || inputs.task == 'generations' || (inputs.task == 'install-bundle' && inputs.layout == 'both')) }}
+    if: ${{ !cancelled() && (needs.changes.outputs.efi == 'true' || needs.changes.outputs.kernel_release == 'true' || inputs.task == 'generations' || (inputs.task == 'install-bundle' && inputs.layout == 'both')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:

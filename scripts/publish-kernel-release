@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+bundles=$(realpath "$1")
+revision=$(git rev-parse HEAD)
+version=$(jq -er '.version | select(test("^[0-9]+[.][0-9]+[.][0-9]+$"))' packages/kernel/source.json)
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+mkdir "$work/assets"
+
+for layout in single dual; do
+  case "$layout" in
+    single) root=userdata; esp=512; config=sheng-efi-install ;;
+    dual) root=linux; esp=1024; config=sheng-dual-efi-install ;;
+  esac
+  archive="nixos-sheng-efi-tty-$layout-$root.zip"
+  (
+    cd "$bundles/sheng-efi-install-$layout"
+    sha256sum --strict -c SHA256SUMS
+    grep -Fx "layout=$layout" manifest.txt
+    grep -Fx "root_partlabel=$root" manifest.txt
+    grep -Fx 'esp_partlabel=sheng-esp' manifest.txt
+    grep -Fx "configuration=$config" manifest.txt
+    grep -Fx "revision=$revision" manifest.txt
+    grep -Fx "esp_size_mib=$esp" manifest.txt
+    grep -Fx 'esp_logical_sector_bytes=4096' manifest.txt
+    git -C "$GITHUB_WORKSPACE" show "$revision:flake.lock" | cmp - flake.lock
+    zip -0 -T "$work/$archive" boot.img sheng-esp.sparse.img sheng-rootfs.sparse.img.zst flake.lock manifest.txt SHA256SUMS
+  )
+  if (( $(stat -c %s "$work/$archive") >= 2147483648 )); then
+    split -b 1900MiB -d -a 3 "$work/$archive" "$work/assets/$archive.part-"
+    cat "$work/assets/$archive".part-* | cmp - "$work/$archive"
+    rm "$work/$archive"
+  else
+    mv "$work/$archive" "$work/assets/"
+  fi
+done
+
+(
+  cd "$work/assets"
+  sha256sum -- ./*.zip* > SHA256SUMS
+  sha256sum --strict -c SHA256SUMS
+  sha256sum -- * | awk '{print $2 "\tsha256:" $1}' | LC_ALL=C sort > "$work/expected-assets"
+)
+
+# Reserve a tag before creating the draft. A concurrent attempt cannot move it.
+prefix="sheng-$version-r"
+last=0
+tag=
+refs=$(git ls-remote --refs --tags origin "$prefix*")
+while read -r sha ref; do
+  number=${ref#refs/tags/$prefix}
+  [[ "$number" =~ ^[1-9][0-9]*$ ]] || continue
+  (( number <= last )) || last=$number
+  if [[ "$sha" == "$revision" ]]; then
+    tag=${ref#refs/tags/}
+  fi
+done <<< "$refs"
+if [[ -z "$tag" ]]; then
+  tag="$prefix$((last + 1))"
+  gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$tag" -f sha="$revision" --silent
+fi
+title="NixOS-sheng · Linux $version-sheng · ${tag#sheng-$version-}"
+
+cat > "$work/notes" <<NOTES
+小米平板 6S Pro（sheng）的 NixOS TTY 安装预览 / NixOS TTY installation preview for the Xiaomi Pad 6S Pro (sheng).
+
+| 安装包 / Bundle | 根分区 / Root PARTLABEL | 布局 / Layout |
+| --- | --- | --- |
+| \`nixos-sheng-efi-tty-single-userdata\` | \`userdata\` | 单系统，会覆盖 Android 用户数据 / Single system, overwrites Android user data |
+| \`nixos-sheng-efi-tty-dual-linux\` | \`linux\` | Android A / NixOS B，U-Boot 仅写 \`boot_b\` / Write U-Boot only to \`boot_b\` |
+
+两种安装包都需要独立的 \`sheng-esp\` 分区。请先备份并核对目标设备、分区和槽位。完整布局的全新安装仍待社区验收。
+
+Both bundles require a separate \`sheng-esp\` partition. Back up data and verify the device, partitions, and slot before installation. Clean installation on the complete layouts awaits community validation.
+
+- 安装指南 / Installation guide · [简体中文]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$revision/docs/efi-install.md) · [English]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$revision/docs/efi-install.en.md)
+- 源提交 / Source · [\`${revision:0:12}\`]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$revision)
+- ARM64 CI · [Run $GITHUB_RUN_ID]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)
+
+先核对 Release 的 \`SHA256SUMS\`。如有 \`.zip.part-*\`，核对后按文件名顺序合并同一安装包的全部分卷。解包后再核对包内的校验文件。已有系统可继续用 \`nixos-rebuild\` 更新和回滚。
+
+Verify the release \`SHA256SUMS\`. If the selected ZIP is split, concatenate all verified parts in filename order. Verify the bundled checksums after extraction. Existing systems can update and roll back with \`nixos-rebuild\`.
+NOTES
+
+# Listing releases includes drafts and distinguishes a missing release from an API error.
+release_id=$(RELEASE_TAG="$tag" gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+  --jq '.[] | select(.tag_name == env.RELEASE_TAG) | .id')
+if [[ -z "$release_id" ]]; then
+  gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag \
+    --title "$title" --notes-file "$work/notes" --draft --prerelease
+  release_id=$(RELEASE_TAG="$tag" gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+    --jq '.[] | select(.tag_name == env.RELEASE_TAG) | .id')
+fi
+endpoint="repos/$GITHUB_REPOSITORY/releases/$release_id"
+if [[ $(gh api "$endpoint" --jq .draft) == false ]]; then
+  test "$(gh api "$endpoint" --jq .prerelease)" = true
+  echo "$tag is already published"
+  exit 0
+fi
+gh release upload "$tag" --repo "$GITHUB_REPOSITORY" "$work/assets/"* --clobber
+gh api "$endpoint" --jq '.assets[] | [.name,.digest] | @tsv' | LC_ALL=C sort > "$work/uploaded-assets"
+diff -u "$work/expected-assets" "$work/uploaded-assets"
+gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false
