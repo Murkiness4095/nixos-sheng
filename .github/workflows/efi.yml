@@ -34,6 +34,7 @@ jobs:
     outputs:
       efi: ${{ steps.paths.outputs.efi }}
       kernel_release: ${{ steps.paths.outputs.kernel_release }}
+      release_check: ${{ steps.paths.outputs.release_check }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -52,38 +53,93 @@ jobs:
             fi
             exit 0
           fi
+          if ! git diff --quiet "$BASE" HEAD -- flake.nix .github/workflows/efi.yml scripts/publish-kernel-release modules/desktop*.nix; then
+            echo 'release_check=true' >> "$GITHUB_OUTPUT"
+          fi
           if git diff --quiet "$BASE" HEAD -- flake.lock packages/kernel \
-            .github/workflows/efi.yml modules/efi-install-image.nix tests/systemd-boot-generations.nix; then
+            flake.nix .github/workflows/efi.yml scripts/publish-kernel-release modules/desktop*.nix \
+            modules/efi-install-image.nix tests/systemd-boot-generations.nix; then
             echo 'efi=false' >> "$GITHUB_OUTPUT"
           else
             echo 'efi=true' >> "$GITHUB_OUTPUT"
           fi
-  install-bundle:
+  release-kernel:
     needs: changes
-    if: ${{ !cancelled() && (inputs.task == 'install-bundle' || needs.changes.outputs.efi == 'true' || needs.changes.outputs.kernel_release == 'true') }}
+    if: needs.changes.outputs.kernel_release == 'true' || needs.changes.outputs.release_check == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: &sheng_cache |
+            experimental-features = nix-command flakes
+            extra-substituters = https://nixos-sheng.cachix.org
+            extra-trusted-public-keys = nixos-sheng.cachix.org-1:sZk2C+LKVnPSRyGGprFft8ZFXUF07Hr/XiQFOyOp+yY=
+      - name: Export shared kernel outputs
+        run: |
+          set -euo pipefail
+          kernel=.#nixosConfigurations.sheng-efi-install.config.boot.kernelPackages.kernel
+          mkdir kernel-closure
+          nix build -L "$kernel^*" --no-link --print-out-paths > kernel-closure/kernel-outputs.txt
+          mapfile -t outputs < kernel-closure/kernel-outputs.txt
+          nix path-info -r "${outputs[@]}" > kernel-closure/store-paths.txt
+          mapfile -t paths < kernel-closure/store-paths.txt
+          nix-store --export "${paths[@]}" | zstd -T0 -3 -o kernel-closure/sheng-kernel-closure.nar.zst
+          git rev-parse HEAD > kernel-closure/revision.txt
+          nix eval --raw "$kernel.outPath" > kernel-closure/kernel-path.txt
+          cp flake.lock kernel-closure/
+          (cd kernel-closure && sha256sum *.txt *.zst flake.lock > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sheng-release-kernel
+          path: kernel-closure/
+          if-no-files-found: error
+          compression-level: 0
+
+  install-bundle:
+    needs: [changes, release-kernel]
+    if: ${{ !cancelled() && needs.release-kernel.result != 'failure' && (inputs.task == 'install-bundle' || needs.changes.outputs.efi == 'true' || needs.changes.outputs.kernel_release == 'true') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         layout: ${{ fromJSON((github.event_name != 'workflow_dispatch' || inputs.layout == 'both') && '["single","dual"]' || format('["{0}"]', inputs.layout)) }}
+        image: ${{ fromJSON((needs.changes.outputs.kernel_release == 'true' || needs.changes.outputs.release_check == 'true') && '["tty","kde","gnome"]' || '["tty"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: cachix/install-nix-action@v31
         with:
-          extra_nix_config: |
-            experimental-features = nix-command flakes
-            extra-substituters = https://nixos-sheng.cachix.org
-            extra-trusted-public-keys = nixos-sheng.cachix.org-1:sZk2C+LKVnPSRyGGprFft8ZFXUF07Hr/XiQFOyOp+yY=
+          extra_nix_config: *sheng_cache
+      - uses: actions/download-artifact@v4
+        if: needs.release-kernel.result == 'success'
+        with:
+          name: sheng-release-kernel
+          path: kernel-closure/
+      - name: Import shared kernel outputs
+        if: needs.release-kernel.result == 'success'
+        working-directory: kernel-closure
+        run: |
+          set -euo pipefail
+          sha256sum --strict -c SHA256SUMS
+          cmp flake.lock ../flake.lock
+          zstd -dc sheng-kernel-closure.nar.zst | sudo "$(command -v nix-store)" --import
       - name: Build matching rootfs, ESP and U-Boot images
         env:
           LAYOUT: ${{ matrix.layout }}
+          IMAGE: ${{ matrix.image }}
           ESP_SIZE_MIB: ${{ (github.event_name == 'workflow_dispatch' && inputs.layout != 'both' && inputs.esp_size_mib) || (matrix.layout == 'single' && '512' || '1024') }}
         run: |
           set -euo pipefail
           case "$LAYOUT" in
             single) config=sheng-efi-install; root=userdata ;;
             dual) config=sheng-dual-efi-install; root=linux ;;
+            *) exit 1 ;;
+          esac
+          case "$IMAGE" in
+            tty) ;;
+            kde|gnome) config="$config-$IMAGE" ;;
             *) exit 1 ;;
           esac
           case "$ESP_SIZE_MIB" in
@@ -101,6 +157,7 @@ jobs:
           cp result-esp/sheng-esp.sparse.img result-uboot/boot.img flake.lock bundle/
           {
             printf 'layout=%s\nroot_partlabel=%s\nesp_partlabel=sheng-esp\nconfiguration=%s\n' "$LAYOUT" "$root" "$config"
+            printf 'image=%s\n' "$IMAGE"
             printf 'revision=%s\n' "$(git rev-parse HEAD)"
             printf 'esp_size_mib=%s\nesp_logical_sector_bytes=4096\n' "$ESP_SIZE_MIB"
             printf 'system=%s\n' "$(nix eval --raw "$system.system.build.toplevel.outPath")"
@@ -108,8 +165,27 @@ jobs:
           (cd bundle && sha256sum boot.img sheng-esp.sparse.img sheng-rootfs.sparse.img.zst flake.lock manifest.txt > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: sheng-efi-install-${{ matrix.layout }}
+          name: sheng-efi-install-${{ matrix.layout }}${{ matrix.image != 'tty' && format('-{0}', matrix.image) || '' }}
           path: bundle/
+          if-no-files-found: error
+          compression-level: 0
+      - name: Export matching system closure
+        if: needs.release-kernel.result == 'success'
+        run: |
+          set -euo pipefail
+          mkdir closure
+          store_path=$(sed -n 's/^system=//p' bundle/manifest.txt)
+          nix path-info -r "$store_path" > closure/store-paths.txt
+          mapfile -t paths < closure/store-paths.txt
+          nix-store --export "${paths[@]}" | zstd -T0 -3 -o closure/sheng-system-closure.nar.zst
+          printf '%s\n' "$store_path" > closure/system-path.txt
+          cp bundle/{manifest.txt,flake.lock} closure/
+          (cd closure && sha256sum *.txt *.zst flake.lock > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        if: needs.release-kernel.result == 'success'
+        with:
+          name: sheng-efi-closure-${{ matrix.layout }}-${{ matrix.image }}
+          path: closure/
           if-no-files-found: error
           compression-level: 0
 
@@ -131,11 +207,12 @@ jobs:
           test "$BUNDLES" = success && test "$GENERATIONS" = success
 
   kernel-release:
-    needs: [changes, install-bundle, efi-generations]
+    needs: [changes, release-kernel, install-bundle, efi-generations]
     if: github.event_name == 'push' && needs.changes.outputs.kernel_release == 'true'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: read
     concurrency:
       group: sheng-kernel-release-${{ github.sha }}
     steps:
@@ -143,14 +220,10 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: sheng-efi-install-*
-          path: bundles
-      - name: Publish checked TTY bundles
+      - name: Publish checked installation and update bundles
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash scripts/publish-kernel-release bundles
+        run: bash scripts/publish-kernel-release
 
   internal-esp:
     if: ${{ inputs.task == 'internal-esp' }}
