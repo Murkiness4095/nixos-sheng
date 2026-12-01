@@ -13,7 +13,7 @@ Xiaomi Pad 6S Pro（sheng）的标准 NixOS + U-Boot 移植，提供独立的单
 
 | 你要做什么 | 从这里开始 |
 | --- | --- |
-| 下载 EFI 安装包（TTY、KDE Plasma、GNOME） | [GitHub Releases](https://github.com/Murkiness4095/nixos-sheng/releases)、[EFI 安装指南](docs/efi-install.md) |
+| 下载 EFI 或 extlinux 安装包（TTY、KDE Plasma、GNOME） | [GitHub Releases](https://github.com/Murkiness4095/nixos-sheng/releases)、[EFI 安装指南](docs/efi-install.md)、[双系统指南](docs/dual-boot.md) |
 | 接替维护、让其他 agent 接手 | [维护交接](docs/HANDOVER.md)、[agent 工作约定](AGENTS.md) |
 | 安装单系统、了解项目实现 | [项目说明](docs/README.md) |
 | 安装/维护双系统、切换 Android | [双系统指南](docs/dual-boot.md) |
@@ -26,13 +26,13 @@ Xiaomi Pad 6S Pro（sheng）的标准 NixOS + U-Boot 移植，提供独立的单
 | 核对 Debian 方案与版本选择 | [Debian 参考策略](docs/debian-reference.md) |
 
 Actions 中 `build` 构建单系统，`build-dual` 构建双系统；修改代码推送到 `main` 会分别触发两条工作流，
-`build` 和 `build-dual` 手动构建的安装镜像使用 extlinux。GitHub Releases 的 `flash-*` 安装包使用 U-Boot + systemd-boot，包含独立的 ESP 镜像。个人配置模板提供单、双系统的 EFI 和 extlinux 目标，已有 extlinux 系统可按指南原地迁移。[EFI 安装与迁移](docs/efi-install.md)
+Release 中 `flash-efi-*` 使用 U-Boot + systemd-boot，需要 `sheng-esp`。`flash-extlinux-*` 从根分区的 `/boot/extlinux` 启动，无需 ESP，也可通过 `build` 或 `build-dual` 手动构建。7.3.6 r1 的 `flash-*` 均为 EFI。已有 extlinux 系统可按指南原地迁移。[EFI 安装与迁移](docs/efi-install.md)
 EFI 临时启动与虚拟机验证的选项见 [EFI 实验说明](docs/efi-probe.md#actions-里选哪个)。
 手动运行时先选择单系统或双系统工作流，再用 `image` 选择 `tty`、`kde` 或 `gnome`。
 构建 `tty` 时可填写 `tty_username`。默认 `root`，填写其他用户名会创建普通用户并自动登录。
 默认 `none` 只生成更新用闭包。普通提交和 PR 跑检查并导出闭包。
-只有 `packages/kernel/source.json` 中的内核版本或源码提交变更进入 `main` 时，才自动发布 [EFI 安装包](https://github.com/Murkiness4095/nixos-sheng/releases)。CI 校验完毕后直接公开正式 Release。
-单系统 `userdata` 和双系统 `linux` 各提供 TTY、KDE Plasma、GNOME 安装包及对应系统闭包。六套产物和 EFI 世代回归均通过后，与内核闭包、校验和一同发布。手动构建、其他依赖更新和文档修改不发 Release。
+只有 `packages/kernel/source.json` 中的内核版本或源码提交变更进入 `main` 时，才自动触发 [发布](https://github.com/Murkiness4095/nixos-sheng/releases)。CI 校验完毕后直接公开正式 Release。
+EFI 和 extlinux 各提供单系统 `userdata`、双系统 `linux` 的 TTY、KDE Plasma、GNOME 安装包，共 12 套。另外提供 6 套 EFI 系统闭包、共用内核闭包和校验和。手动构建、其他依赖更新和文档修改不发 Release。
 已安装的设备可按[内核更新指南](docs/kernel-update.md)配置 Cachix，更新个人配置时自动下载匹配的预编译内核。
 
 刷写前先确认模式：现有 `fastboot-flash`、`flash-uboot` 会写两个 boot 槽，`flash-rootfs` 会擦写

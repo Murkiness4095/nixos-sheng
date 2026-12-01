@@ -26,20 +26,23 @@ fi
 title="NixOS-sheng · Linux $version-sheng · ${tag#sheng-$version-}"
 
 cat > "$work/notes" <<NOTES
-小米平板 6S Pro（sheng）的 NixOS EFI 安装包，包含 TTY、KDE Plasma 和 GNOME。桌面登录与扬声器实听仍待社区验证。
+小米平板 6S Pro（sheng）的 NixOS 安装包。EFI 和 extlinux 各有 TTY、KDE Plasma、GNOME 单系统及双系统版。桌面登录与扬声器实听仍待社区验证。
 
-NixOS EFI installation bundles for the Xiaomi Pad 6S Pro (sheng), with TTY, KDE Plasma and GNOME. Desktop login and speaker playback await community validation.
+NixOS installation bundles for the Xiaomi Pad 6S Pro (sheng). EFI and extlinux each offer TTY, KDE Plasma and GNOME in both layouts. Desktop login and speaker playback await community validation.
 
 | 安装包 / Bundle | 根分区 / Root PARTLABEL | 布局 / Layout |
 | --- | --- | --- |
 | \`flash-efi-userdata-*\` | \`userdata\` | 单系统，会覆盖 Android 用户数据 / Single system, overwrites Android user data |
 | \`flash-efi-linux-*\` | \`linux\` | Android A / NixOS B，U-Boot 仅写 \`boot_b\` / Write U-Boot only to \`boot_b\` |
+| \`flash-extlinux-userdata-*\` | \`userdata\` | 单系统，会覆盖 Android 用户数据 / Single system, overwrites Android user data |
+| \`flash-extlinux-linux-*\` | \`linux\` | Android A / NixOS B，U-Boot 仅写 \`boot_b\` / Write U-Boot only to \`boot_b\` |
 
-每套安装包都包含 EFI 版 U-Boot、systemd-boot ESP 镜像和根文件系统镜像，需要独立的 \`sheng-esp\` 分区。请先备份并核对设备、分区和槽位。完整布局的全新安装仍待社区验收。
+EFI 包含 U-Boot、systemd-boot ESP 镜像和根文件系统镜像，需要独立的 \`sheng-esp\`。extlinux 包含对应的 U-Boot 和根文件系统镜像，从根分区的 \`/boot/extlinux\` 启动，无需 ESP。请使用所选包内配套的 \`boot.img\` 和根文件系统镜像，并按指南核对槽位和分区。完整布局的全新安装仍待社区验收。
 
-Each bundle includes EFI-capable U-Boot, a systemd-boot ESP image and a root filesystem image, and requires a separate \`sheng-esp\` partition. Back up data and verify the device, partitions, and slot before installation. Clean installation on the complete layouts awaits community validation.
+EFI bundles contain U-Boot, a systemd-boot ESP image and a root filesystem image and require \`sheng-esp\`. Extlinux bundles contain U-Boot and a root filesystem image and boot from \`/boot/extlinux\` on the root partition. Use the matching \`boot.img\` and root filesystem from your chosen bundle and verify the slot and partitions using the guide. Clean installation on the complete layouts awaits community validation.
 
-- 安装指南 / Installation guide · [简体中文]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$revision/docs/efi-install.md) · [English]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$revision/docs/efi-install.en.md)
+- EFI · [简体中文]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$revision/docs/efi-install.md) · [English]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$revision/docs/efi-install.en.md)
+- extlinux · [单系统 / Single system]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$revision/docs/README.md) · [双系统]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$revision/docs/dual-boot.md) · [Dual boot]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$revision/docs/dual-boot.en.md)
 - 源提交 / Source · [\`${revision:0:12}\`]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$revision)
 - ARM64 CI · [Run $GITHUB_RUN_ID]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)
 
@@ -47,10 +50,18 @@ Each bundle includes EFI-capable U-Boot, a systemd-boot ESP image and a root fil
 
 Verify the release \`SHA256SUMS\`. If the selected ZIP is split, concatenate all verified parts in filename order. Verify the bundled checksums after extraction.
 
-\`closure-<分区>-<桌面>.zip\` 是对应配置的系统闭包。\`sheng-kernel-closure.zip\` 提供内核及其模块和开发输出。闭包可离线导入 Nix store，已有系统通过匹配配置的 \`nixos-rebuild\` 更新和回滚。
+\`closure-<分区>-<桌面>.zip\` 是对应 EFI 配置的系统闭包。\`sheng-kernel-closure.zip\` 提供两种启动方式共用的内核及其模块和开发输出。闭包可离线导入 Nix store，已有系统通过匹配配置的 \`nixos-rebuild\` 更新和回滚。
 
-\`closure-<partition>-<image>.zip\` provides the matching system closure. \`sheng-kernel-closure.zip\` provides the kernel, modules and development outputs. Import the verified closure into the Nix store for offline reuse, then use \`nixos-rebuild\` with the matching configuration to update and roll back. [Closure import guide]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$revision/docs/kernel-update.en.md)
+\`closure-<partition>-<image>.zip\` provides the matching EFI system closure. \`sheng-kernel-closure.zip\` provides the kernel, modules and development outputs shared by both boot methods. Import the verified closure into the Nix store for offline reuse, then use \`nixos-rebuild\` with the matching configuration to update and roll back. [Closure import guide]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$revision/docs/kernel-update.en.md)
 NOTES
+if [[ "$tag" == sheng-7.3.6-r2 ]]; then
+  cat >> "$work/notes" <<NOTES
+
+相对 [7.3.6 r1]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/sheng-7.3.6-r1)，r2 增加六套 extlinux 安装包，并在 EFI 包名中加入 \`efi\`。内核源码版本相同，r1 的 EFI 下载继续保留。
+
+Compared with [7.3.6 r1]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/sheng-7.3.6-r1), r2 adds six extlinux installation bundles and labels the EFI bundles explicitly. Both releases use the same kernel source. The r1 EFI downloads remain available.
+NOTES
+fi
 
 # Listing releases includes drafts and distinguishes a missing release from an API error.
 release_id=$(RELEASE_TAG="$tag" gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
@@ -103,16 +114,19 @@ upload_archive() (
 
 for layout in single dual; do
   case "$layout" in
-    single) root=userdata; esp=512; base=sheng-efi-install ;;
-    dual) root=linux; esp=1024; base=sheng-dual-efi-install ;;
+    single) root=userdata; esp=512; base=sheng ;;
+    dual) root=linux; esp=1024; base=sheng-dual ;;
   esac
   for image in tty kde gnome; do
     suffix=
     if [[ "$image" != tty ]]; then suffix="-$image"; fi
-    fields=("layout=$layout" "image=$image" "root_partlabel=$root" "esp_partlabel=sheng-esp"
-      "configuration=$base$suffix" "esp_size_mib=$esp" 'esp_logical_sector_bytes=4096')
-    upload_archive "sheng-efi-install-$layout$suffix" "flash-efi-$root-$image.zip" "${fields[@]}"
-    upload_archive "sheng-efi-closure-$layout-$image" "closure-$root-$image.zip" "${fields[@]}"
+    fields=("layout=$layout" "image=$image" "root_partlabel=$root")
+    efi_fields=("${fields[@]}" 'boot=efi' 'esp_partlabel=sheng-esp'
+      "configuration=$base-efi-install$suffix" "esp_size_mib=$esp" 'esp_logical_sector_bytes=4096')
+    upload_archive "sheng-efi-install-$layout$suffix" "flash-efi-$root-$image.zip" "${efi_fields[@]}"
+    upload_archive "sheng-extlinux-install-$layout$suffix" "flash-extlinux-$root-$image.zip" \
+      "${fields[@]}" 'boot=extlinux' "configuration=$base$suffix"
+    upload_archive "sheng-efi-closure-$layout-$image" "closure-$root-$image.zip" "${efi_fields[@]}"
   done
 done
 upload_archive sheng-release-kernel sheng-kernel-closure.zip

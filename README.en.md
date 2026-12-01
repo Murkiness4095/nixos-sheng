@@ -10,7 +10,7 @@ The project has verified boot, standard NixOS rebuilds, generation rollback, swi
 
 | Task | Start here |
 | --- | --- |
-| Download EFI installation bundles (TTY, KDE Plasma, GNOME) | [GitHub Releases](https://github.com/Murkiness4095/nixos-sheng/releases), [EFI installation guide](docs/efi-install.en.md) |
+| Download EFI or extlinux bundles (TTY, KDE Plasma, GNOME) | [GitHub Releases](https://github.com/Murkiness4095/nixos-sheng/releases), [EFI guide](docs/efi-install.en.md), [dual-boot guide](docs/dual-boot.en.md) |
 | Build or install the single-system image | [Project guide](docs/README.md) |
 | Install or maintain Android alongside NixOS | [Dual boot](docs/dual-boot.en.md) |
 | Migrate extlinux or install with EFI | [EFI installation and migration](docs/efi-install.en.md) |
@@ -20,9 +20,9 @@ The project has verified boot, standard NixOS rebuilds, generation rollback, swi
 
 GitHub Actions runs `build` for single-system configurations and `build-dual` for dual-system configurations. Pushes and pull requests run checks and export update closures. To build an installation image, run the matching workflow manually and select `tty`, `kde`, or `gnome` in the `image` field. The default `none` exports update closures only. Installed systems can use `nixos-rebuild boot` to add a generation.
 Use the [kernel update guide](docs/kernel-update.en.md) to configure Cachix and download matching prebuilt kernels automatically when updating a personal configuration.
-Changes to the kernel version or source revision in `packages/kernel/source.json` on `main` trigger an [EFI installation release](https://github.com/Murkiness4095/nixos-sheng/releases). Both `userdata` and `linux` get TTY, KDE Plasma, and GNOME installation bundles and matching system closures. CI publishes a regular Release with the kernel closure and checksums after all six variants, the EFI generation check, and the upload verification pass. Manual builds, other dependency updates, and documentation changes do not publish releases.
+Changes to the kernel version or source revision in `packages/kernel/source.json` on `main` trigger a [release](https://github.com/Murkiness4095/nixos-sheng/releases). EFI and extlinux each offer TTY, KDE Plasma and GNOME for `userdata` and `linux`, for twelve installation bundles in total. CI publishes a regular Release with six EFI system closures, a shared kernel closure and checksums after the builds, EFI generation check and upload verification pass. Manual builds, other dependency updates, and documentation changes do not publish releases.
 Temporary EFI probes and the VM check are under **EFI experiments**. [Workflow options](docs/efi-probe.md#actions-里选哪个)
-Installation images built manually with `build` and `build-dual` use extlinux. The `flash-*` bundles on GitHub Releases use U-Boot with systemd-boot and include a separate ESP image. Both personal configuration templates provide EFI and extlinux targets for single-system and dual-boot layouts. Existing extlinux systems can migrate in place. [EFI installation and migration guide](docs/efi-install.en.md)
+Release bundles named `flash-efi-*` use U-Boot with systemd-boot and require `sheng-esp`. Bundles named `flash-extlinux-*` boot from `/boot/extlinux` on the root partition and require no ESP. The `build` and `build-dual` workflows also build extlinux images on demand. The `flash-*` bundles in 7.3.6 r1 are EFI. Existing extlinux systems can migrate in place. [EFI installation and migration guide](docs/efi-install.en.md)
 For a `tty` image, set `tty_username` to create and automatically log in as a regular user. The default is `root`.
 
 Confirm the installation mode before flashing. The `fastboot-flash` and `flash-uboot` scripts write both boot slots. `flash-rootfs` overwrites `userdata`. Follow the dual-boot guide when preserving Android.
