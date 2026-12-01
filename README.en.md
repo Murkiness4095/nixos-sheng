@@ -10,6 +10,7 @@ The project has verified boot, standard NixOS rebuilds, generation rollback, swi
 
 | Task | Start here |
 | --- | --- |
+| Download EFI installation bundles (TTY, KDE Plasma, GNOME) | [GitHub Releases](https://github.com/Murkiness4095/nixos-sheng/releases), [EFI installation guide](docs/efi-install.en.md) |
 | Build or install the single-system image | [Project guide](docs/README.md) |
 | Install or maintain Android alongside NixOS | [Dual boot](docs/dual-boot.en.md) |
 | Migrate extlinux or install with EFI | [EFI installation and migration](docs/efi-install.en.md) |
@@ -21,7 +22,7 @@ GitHub Actions runs `build` for single-system configurations and `build-dual` fo
 Use the [kernel update guide](docs/kernel-update.en.md) to configure Cachix and download matching prebuilt kernels automatically when updating a personal configuration.
 Changes to the kernel version or source revision in `packages/kernel/source.json` on `main` trigger an [EFI installation pre-release](https://github.com/Murkiness4095/nixos-sheng/releases). Both `userdata` and `linux` get TTY, KDE Plasma, and GNOME installation bundles and matching system closures. The release includes the kernel closure and checksums once all six variants and the EFI generation check pass. Manual builds, other dependency updates, and documentation changes do not publish releases.
 Temporary EFI probes and the VM check are under **EFI experiments**. [Workflow options](docs/efi-probe.md#actions-里选哪个)
-Regular images use extlinux and EFI bundles use systemd-boot. Both minimal personal configuration templates provide EFI and extlinux targets for single-system and dual-boot layouts. Select the target that matches your installation. To switch from extlinux to EFI in place, follow the [EFI installation and migration guide](docs/efi-install.en.md).
+Installation images built manually with `build` and `build-dual` use extlinux. The `flash-*` bundles on GitHub Releases use U-Boot with systemd-boot and include a separate ESP image. Both personal configuration templates provide EFI and extlinux targets for single-system and dual-boot layouts. Existing extlinux systems can migrate in place. [EFI installation and migration guide](docs/efi-install.en.md)
 For a `tty` image, set `tty_username` to create and automatically log in as a regular user. The default is `root`.
 
 Confirm the installation mode before flashing. The `fastboot-flash` and `flash-uboot` scripts write both boot slots. `flash-rootfs` overwrites `userdata`. Follow the dual-boot guide when preserving Android.

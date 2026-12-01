@@ -13,6 +13,7 @@ Xiaomi Pad 6S Pro（sheng）的标准 NixOS + U-Boot 移植，提供独立的单
 
 | 你要做什么 | 从这里开始 |
 | --- | --- |
+| 下载 EFI 安装包（TTY、KDE Plasma、GNOME） | [GitHub Releases](https://github.com/Murkiness4095/nixos-sheng/releases)、[EFI 安装指南](docs/efi-install.md) |
 | 接替维护、让其他 agent 接手 | [维护交接](docs/HANDOVER.md)、[agent 工作约定](AGENTS.md) |
 | 安装单系统、了解项目实现 | [项目说明](docs/README.md) |
 | 安装/维护双系统、切换 Android | [双系统指南](docs/dual-boot.md) |
@@ -25,7 +26,7 @@ Xiaomi Pad 6S Pro（sheng）的标准 NixOS + U-Boot 移植，提供独立的单
 | 核对 Debian 方案与版本选择 | [Debian 参考策略](docs/debian-reference.md) |
 
 Actions 中 `build` 构建单系统，`build-dual` 构建双系统；修改代码推送到 `main` 会分别触发两条工作流，
-普通镜像使用 extlinux，配套 EFI 安装包使用 systemd-boot。两个最小个人配置模板都提供单、双系统的 EFI 和 extlinux 目标，请选与当前安装方式匹配的目标。需要从 extlinux 切换到 EFI 时，可按指南原地迁移。[EFI 安装与迁移](docs/efi-install.md)
+`build` 和 `build-dual` 手动构建的安装镜像使用 extlinux。GitHub Releases 的 `flash-*` 安装包使用 U-Boot + systemd-boot，包含独立的 ESP 镜像。个人配置模板提供单、双系统的 EFI 和 extlinux 目标，已有 extlinux 系统可按指南原地迁移。[EFI 安装与迁移](docs/efi-install.md)
 EFI 临时启动与虚拟机验证的选项见 [EFI 实验说明](docs/efi-probe.md#actions-里选哪个)。
 手动运行时先选择单系统或双系统工作流，再用 `image` 选择 `tty`、`kde` 或 `gnome`。
 构建 `tty` 时可填写 `tty_username`。默认 `root`，填写其他用户名会创建普通用户并自动登录。

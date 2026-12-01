@@ -26,18 +26,18 @@ fi
 title="NixOS-sheng · Linux $version-sheng · ${tag#sheng-$version-}"
 
 cat > "$work/notes" <<NOTES
-小米平板 6S Pro（sheng）的 NixOS 安装预览，包含 TTY、KDE Plasma 和 GNOME。桌面登录与扬声器实听仍待社区验证。
+小米平板 6S Pro（sheng）的 NixOS EFI 安装预览，包含 TTY、KDE Plasma 和 GNOME。桌面登录与扬声器实听仍待社区验证。
 
-NixOS installation preview for the Xiaomi Pad 6S Pro (sheng), with TTY, KDE Plasma and GNOME. Desktop login and speaker playback await community validation.
+NixOS EFI installation preview for the Xiaomi Pad 6S Pro (sheng), with TTY, KDE Plasma and GNOME. Desktop login and speaker playback await community validation.
 
 | 安装包 / Bundle | 根分区 / Root PARTLABEL | 布局 / Layout |
 | --- | --- | --- |
-| \`flash-userdata-*\` | \`userdata\` | 单系统，会覆盖 Android 用户数据 / Single system, overwrites Android user data |
-| \`flash-linux-*\` | \`linux\` | Android A / NixOS B，U-Boot 仅写 \`boot_b\` / Write U-Boot only to \`boot_b\` |
+| \`flash-efi-userdata-*\` | \`userdata\` | 单系统，会覆盖 Android 用户数据 / Single system, overwrites Android user data |
+| \`flash-efi-linux-*\` | \`linux\` | Android A / NixOS B，U-Boot 仅写 \`boot_b\` / Write U-Boot only to \`boot_b\` |
 
-两种安装包都需要独立的 \`sheng-esp\` 分区。请先备份并核对目标设备、分区和槽位。完整布局的全新安装仍待社区验收。
+每套安装包都包含 EFI 版 U-Boot、systemd-boot ESP 镜像和根文件系统镜像，需要独立的 \`sheng-esp\` 分区。请先备份并核对设备、分区和槽位。完整布局的全新安装仍待社区验收。
 
-Both bundles require a separate \`sheng-esp\` partition. Back up data and verify the device, partitions, and slot before installation. Clean installation on the complete layouts awaits community validation.
+Each bundle includes EFI-capable U-Boot, a systemd-boot ESP image and a root filesystem image, and requires a separate \`sheng-esp\` partition. Back up data and verify the device, partitions, and slot before installation. Clean installation on the complete layouts awaits community validation.
 
 - 安装指南 / Installation guide · [简体中文]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$revision/docs/efi-install.md) · [English]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$revision/docs/efi-install.en.md)
 - 源提交 / Source · [\`${revision:0:12}\`]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$revision)
@@ -112,7 +112,7 @@ for layout in single dual; do
     if [[ "$image" != tty ]]; then suffix="-$image"; fi
     fields=("layout=$layout" "image=$image" "root_partlabel=$root" "esp_partlabel=sheng-esp"
       "configuration=$base$suffix" "esp_size_mib=$esp" 'esp_logical_sector_bytes=4096')
-    upload_archive "sheng-efi-install-$layout$suffix" "flash-$root-$image.zip" "${fields[@]}"
+    upload_archive "sheng-efi-install-$layout$suffix" "flash-efi-$root-$image.zip" "${fields[@]}"
     upload_archive "sheng-efi-closure-$layout-$image" "closure-$root-$image.zip" "${fields[@]}"
   done
 done
