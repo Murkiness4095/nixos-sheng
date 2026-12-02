@@ -73,9 +73,94 @@ if [[ -z "$release_id" ]]; then
     --jq '.[] | select(.tag_name == env.RELEASE_TAG) | .id')
 fi
 endpoint="repos/$GITHUB_REPOSITORY/releases/$release_id"
+test -n "$release_id"
 if [[ $(gh api "$endpoint" --jq .draft) == false ]]; then
   echo "$tag is already published"
   exit 0
+fi
+
+refresh_assets() {
+  gh api --paginate "$endpoint/assets?per_page=100" \
+    --jq '.[] | [.name, .digest, .size, .id, .state] | @tsv' > "$work/remote-assets"
+}
+
+upload_asset() {
+  local file=$1 name digest size existing_id
+  name=${file##*/}
+  digest="sha256:$(sha256sum < "$file" | cut -d' ' -f1)"
+  size=$(stat -c %s "$file")
+  if awk -F '\t' -v n="$name" -v d="$digest" -v s="$size" \
+    '$1 == n && $2 == d && $3 == s && $5 == "uploaded" { found = 1 } END { exit !found }' "$work/remote-assets"; then
+    printf 'Verified existing asset %s\n' "$name"
+    return
+  fi
+  existing_id=$(awk -F '\t' -v n="$name" '$1 == n { print $4 }' "$work/remote-assets")
+  if [[ -n "$existing_id" ]]; then
+    printf 'Replacing mismatched draft asset %s\n' "$name"
+    gh api --method DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$existing_id" --silent
+  fi
+  printf 'Uploading %s (%s bytes)\n' "$name" "$size"
+  gh api --method POST "https://uploads.github.com/$endpoint/assets?name=$name" \
+    -H 'Content-Type: application/octet-stream' --input "$file" --silent
+}
+
+verify_assets() {
+  local manifest=$1
+  local root image boot
+  {
+    for root in userdata linux; do
+      for image in tty kde gnome; do
+        for boot in efi extlinux; do printf 'flash-%s-%s-%s.zip\n' "$boot" "$root" "$image"; done
+        printf 'closure-%s-%s.zip\n' "$root" "$image"
+      done
+    done
+    printf 'sheng-kernel-closure.zip\n'
+  } | LC_ALL=C sort > "$work/required-archives"
+  awk '
+    NF != 2 || length($1) != 64 || $1 ~ /[^0-9a-f]/ { invalid = 1; next }
+    { print $2 }
+    END { exit invalid }
+  ' "$manifest" | LC_ALL=C sort > "$work/manifest-names" || return 1
+  awk '
+    /[.]zip[.]part-[0-9][0-9][0-9]$/ {
+      part = substr($0, length($0) - 2) + 0
+      sub(/[.]part-[0-9][0-9][0-9]$/, "")
+      if (whole[$0] || part != parts[$0]++) invalid = 1
+      if (part == 0) print
+      next
+    }
+    { if (whole[$0]++ || parts[$0]) invalid = 1; print }
+    END { exit invalid }
+  ' "$work/manifest-names" | LC_ALL=C sort > "$work/manifest-archives" || return 1
+  diff -u "$work/required-archives" "$work/manifest-archives" || return 1
+  { cat "$manifest"; (cd "$(dirname "$manifest")" && sha256sum SHA256SUMS); } |
+    awk '{ print $2 "\tsha256:" $1 }' | LC_ALL=C sort > "$work/expected-assets"
+  awk -F '\t' '{ print $1 "\t" ($5 == "uploaded" ? $2 : $5) }' "$work/remote-assets" |
+    LC_ALL=C sort > "$work/uploaded-assets"
+  diff -u "$work/expected-assets" "$work/uploaded-assets"
+}
+
+publish_verified_draft() {
+  local published
+  printf 'Publishing verified draft %s (ID %s)\n' "$tag" "$release_id"
+  published=$(gh api --method PATCH "$endpoint" -F draft=false -F prerelease=false \
+    --jq 'select(.draft == false and .prerelease == false) | .tag_name')
+  test "$published" = "$tag"
+}
+
+refresh_assets
+# SHA256SUMS is uploaded last by this job, after it has checked every source artifact.
+manifest_id=$(awk -F '\t' '$1 == "SHA256SUMS" && $5 == "uploaded" { print $4 }' "$work/remote-assets")
+if [[ -n "$manifest_id" ]]; then
+  mkdir "$work/resume"
+  printf 'Checking the existing draft manifest\n'
+  if gh api "repos/$GITHUB_REPOSITORY/releases/assets/$manifest_id" \
+    -H 'Accept: application/octet-stream' > "$work/resume/SHA256SUMS" &&
+    [[ -s "$work/resume/SHA256SUMS" ]] && verify_assets "$work/resume/SHA256SUMS"; then
+    publish_verified_draft
+    exit 0
+  fi
+  printf 'Draft assets differ from the manifest. Rechecking source artifacts.\n'
 fi
 
 # Process one artifact at a time so the desktop images and closures fit on the runner.
@@ -98,7 +183,9 @@ upload_archive() (
     grep -Fx "$revision" revision.txt
   fi
   mapfile -t files < <(find . -maxdepth 1 -type f -printf '%f\n' | LC_ALL=C sort)
-  zip -0 -T "$bundle/$archive" "${files[@]}"
+  # Artifact extraction timestamps may differ between attempts.
+  TZ=UTC touch -t 200001010000 -- "${files[@]}"
+  TZ=UTC zip -0 -X -T "$bundle/$archive" "${files[@]}"
   if (( $(stat -c %s "$bundle/$archive") >= 2147483648 )); then
     split -b 1900MiB -d -a 3 "$bundle/$archive" "$assets/$archive.part-"
     cat "$assets/$archive".part-* | cmp - "$bundle/$archive"
@@ -107,7 +194,7 @@ upload_archive() (
   fi
   cd "$assets"
   sha256sum -- * >> "$work/SHA256SUMS"
-  gh release upload "$tag" --repo "$GITHUB_REPOSITORY" ./* --clobber
+  for file in ./*; do upload_asset "$file"; done
   cd "$work"
   rm -rf -- "$bundle" "$assets"
 )
@@ -130,11 +217,7 @@ for layout in single dual; do
   done
 done
 upload_archive sheng-release-kernel sheng-kernel-closure.zip
-gh release upload "$tag" --repo "$GITHUB_REPOSITORY" "$work/SHA256SUMS" --clobber
-(
-  cd "$work"
-  { cat SHA256SUMS; sha256sum SHA256SUMS; } | awk '{print $2 "\tsha256:" $1}' | LC_ALL=C sort
-) > "$work/expected-assets"
-gh api "$endpoint" --jq '.assets[] | [.name,.digest] | @tsv' | LC_ALL=C sort > "$work/uploaded-assets"
-diff -u "$work/expected-assets" "$work/uploaded-assets"
-gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease=false
+upload_asset "$work/SHA256SUMS"
+refresh_assets
+verify_assets "$work/SHA256SUMS"
+publish_verified_draft
