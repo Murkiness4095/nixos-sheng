@@ -23,6 +23,8 @@ The [build workflow](https://github.com/Murkiness4095/nixos-sheng/actions/workfl
 
 For later updates, update your lock file in step 1, confirm **Publish kernel outputs to Cachix** succeeded for the corresponding build, then preview and rebuild in step 4. Nix downloads matching outputs automatically. If the preview still plans to compile the sheng kernel, check the publishing status and your configuration. Steps 2 and 3 describe the matching artifact fallback.
 
+KDE Plasma and GNOME images include LibreOffice. Personal configurations can add `pkgs.libreoffice` to `environment.systemPackages` and use the same cache. Rebuild after **Publish LibreOffice to Cachix** succeeds for the corresponding build. The personal configuration must resolve to the same ARM64 package path, typically by using the same nixpkgs lock and package settings.
+
 ## 1. Update the personal lock file on the tablet
 
 From your personal configuration repository, record the current working generation and check for local edits. Set `host` to the name under `nixosConfigurations` in your flake.

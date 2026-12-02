@@ -1,5 +1,5 @@
 # Defaults for downloadable desktop images only, not personal board configs.
-{ config, lib, ... }:
+{ config, lib, pkgs, ... }:
 let
   cfg = config.sheng.desktop;
 in
@@ -14,6 +14,7 @@ in
 
   config = {
     programs.firefox.enable = lib.mkDefault true;
+    environment.systemPackages = [ pkgs.libreoffice ];
 
     users.users.${cfg.userName} = {
       isNormalUser = true;
