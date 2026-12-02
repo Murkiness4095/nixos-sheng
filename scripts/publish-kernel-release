@@ -137,4 +137,7 @@ gh release upload "$tag" --repo "$GITHUB_REPOSITORY" "$work/SHA256SUMS" --clobbe
 ) > "$work/expected-assets"
 gh api "$endpoint" --jq '.assets[] | [.name,.digest] | @tsv' | LC_ALL=C sort > "$work/uploaded-assets"
 diff -u "$work/expected-assets" "$work/uploaded-assets"
-gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease=false
+# Drafts may not resolve by tag even after the assets have been uploaded.
+published=$(gh api --method PATCH "$endpoint" -F draft=false -F prerelease=false \
+  --jq 'select(.draft == false and .prerelease == false) | .tag_name')
+test "$published" = "$tag"
