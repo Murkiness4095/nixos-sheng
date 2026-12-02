@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+source_dir=$(realpath "$1")
+output_dir=$(realpath -m "$2")
+archive=$3
+revision=$(git rev-parse HEAD)
+lockfile=$PWD/flake.lock
+test ! -e "$output_dir"
+mkdir -p "$output_dir"
+
+(
+  cd "$source_dir"
+  sha256sum --strict -c SHA256SUMS
+  cmp flake.lock "$lockfile"
+  if [[ -f manifest.txt ]]; then
+    grep -Fx "revision=$revision" manifest.txt
+    boot=$(sed -n 's/^boot=//p' manifest.txt)
+    root=$(sed -n 's/^root_partlabel=//p' manifest.txt)
+    image=$(sed -n 's/^image=//p' manifest.txt)
+    case "$archive" in
+      flash-*) test "$archive" = "flash-$boot-$root-$image.zip" ;;
+      closure-*) test "$boot" = efi && test "$archive" = "closure-$root-$image.zip" ;;
+      *) exit 1 ;;
+    esac
+  else
+    grep -Fx "$revision" revision.txt
+  fi
+  mapfile -t files < <(find . -maxdepth 1 -type f -printf '%f\n' | LC_ALL=C sort)
+  TZ=UTC touch -t 200001010000 -- "${files[@]}"
+  TZ=UTC zip -0 -X -T "$output_dir/$archive" "${files[@]}"
+)
+(
+  cd "$output_dir"
+  if (( $(stat -c %s "$archive") >= 2147483648 )); then
+    split -b 1900MiB -d -a 3 "$archive" "$archive.part-"
+    cat "$archive".part-* | cmp - "$archive"
+    rm "$archive"
+  fi
+  sha256sum -- ./*.zip* | sed 's|  ./|  |' > SHA256SUMS
+  printf '%s\n' "$revision" > revision.txt
+)

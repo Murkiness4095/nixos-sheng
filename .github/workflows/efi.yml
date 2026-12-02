@@ -53,16 +53,24 @@ jobs:
             fi
             exit 0
           fi
-          if ! git diff --quiet "$BASE" HEAD -- flake.nix .github/workflows/efi.yml scripts/publish-kernel-release modules/desktop*.nix; then
+          if ! git diff --quiet "$BASE" HEAD -- flake.nix .github/workflows/efi.yml scripts/pack-release-archive modules/desktop*.nix; then
             echo 'release_check=true' >> "$GITHUB_OUTPUT"
           fi
           if git diff --quiet "$BASE" HEAD -- flake.lock packages/kernel \
-            flake.nix .github/workflows/efi.yml scripts/publish-kernel-release modules/desktop*.nix \
+            flake.nix .github/workflows/efi.yml scripts/pack-release-archive modules/desktop*.nix \
             modules/efi-install-image.nix tests/systemd-boot-generations.nix; then
             echo 'efi=false' >> "$GITHUB_OUTPUT"
           else
             echo 'efi=true' >> "$GITHUB_OUTPUT"
           fi
+  release-test:
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash tests/kernel-release.sh
+
   release-kernel:
     needs: changes
     if: needs.changes.outputs.kernel_release == 'true' || needs.changes.outputs.release_check == 'true'
@@ -94,6 +102,13 @@ jobs:
         with:
           name: sheng-release-kernel
           path: kernel-closure/
+          if-no-files-found: error
+          compression-level: 0
+      - run: bash scripts/pack-release-archive kernel-closure packaged-kernel sheng-kernel-closure.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-sheng-kernel-closure
+          path: packaged-kernel/
           if-no-files-found: error
           compression-level: 0
 
@@ -177,9 +192,24 @@ jobs:
           } > bundle/manifest.txt
           (cd bundle && sha256sum *.img *.zst flake.lock manifest.txt > SHA256SUMS)
       - uses: actions/upload-artifact@v4
+        if: needs.release-kernel.result != 'success'
         with:
           name: sheng-${{ matrix.boot }}-install-${{ matrix.layout }}${{ matrix.image != 'tty' && format('-{0}', matrix.image) || '' }}
           path: bundle/
+          if-no-files-found: error
+          compression-level: 0
+      - name: Package final installation archive
+        if: needs.release-kernel.result == 'success'
+        env:
+          ARCHIVE: flash-${{ matrix.boot }}-${{ matrix.layout == 'single' && 'userdata' || 'linux' }}-${{ matrix.image }}
+        run: |
+          bash scripts/pack-release-archive bundle packaged-install "$ARCHIVE.zip"
+          rm -- bundle/*.img bundle/*.zst
+      - uses: actions/upload-artifact@v4
+        if: needs.release-kernel.result == 'success'
+        with:
+          name: release-flash-${{ matrix.boot }}-${{ matrix.layout == 'single' && 'userdata' || 'linux' }}-${{ matrix.image }}
+          path: packaged-install/
           if-no-files-found: error
           compression-level: 0
       - name: Export matching system closure
@@ -194,33 +224,42 @@ jobs:
           printf '%s\n' "$store_path" > closure/system-path.txt
           cp bundle/{manifest.txt,flake.lock} closure/
           (cd closure && sha256sum *.txt *.zst flake.lock > SHA256SUMS)
+      - name: Package final system closure archive
+        if: needs.release-kernel.result == 'success' && matrix.boot == 'efi'
+        env:
+          ARCHIVE: closure-${{ matrix.layout == 'single' && 'userdata' || 'linux' }}-${{ matrix.image }}
+        run: |
+          rm -rf -- packaged-install
+          bash scripts/pack-release-archive closure packaged-closure "$ARCHIVE.zip"
       - uses: actions/upload-artifact@v4
         if: needs.release-kernel.result == 'success' && matrix.boot == 'efi'
         with:
-          name: sheng-efi-closure-${{ matrix.layout }}-${{ matrix.image }}
-          path: closure/
+          name: release-closure-${{ matrix.layout == 'single' && 'userdata' || 'linux' }}-${{ matrix.image }}
+          path: packaged-closure/
           if-no-files-found: error
           compression-level: 0
 
   efi-check:
     name: ${{ (github.event_name == 'pull_request' || inputs.layout == 'both') && 'EFI install bundles' || 'EFI install bundle summary' }}
     if: ${{ always() && (github.event_name == 'pull_request' || (inputs.task == 'install-bundle' && inputs.layout == 'both')) }}
-    needs: [changes, install-bundle, efi-generations]
+    needs: [changes, release-test, install-bundle, efi-generations]
     runs-on: ubuntu-24.04
     env:
       CHANGES: ${{ needs.changes.result }}
       EFI_CHANGED: ${{ needs.changes.outputs.efi }}
       BUNDLES: ${{ needs.install-bundle.result }}
       GENERATIONS: ${{ needs.efi-generations.result }}
+      RELEASE_TEST: ${{ needs.release-test.result }}
     steps:
       - run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then test "$RELEASE_TEST" = success || exit 1; fi
           if [[ "$CHANGES" == success && "$EFI_CHANGED" == false && "$BUNDLES" == skipped ]]; then
             exit 0
           fi
           test "$BUNDLES" = success && test "$GENERATIONS" = success
 
   kernel-release:
-    needs: [changes, release-kernel, install-bundle, efi-generations]
+    needs: [changes, release-test, release-kernel, install-bundle, efi-generations]
     if: github.event_name == 'push' && needs.changes.outputs.kernel_release == 'true'
     runs-on: ubuntu-24.04
     permissions:
