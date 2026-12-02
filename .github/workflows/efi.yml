@@ -75,7 +75,9 @@ jobs:
     needs: changes
     if: needs.changes.outputs.kernel_release == 'true' || needs.changes.outputs.release_check == 'true'
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 90
+    timeout-minutes: 360
+    outputs:
+      office_artifact: ${{ steps.office.outputs.artifact }}
     steps:
       - uses: actions/checkout@v4
       - uses: cachix/install-nix-action@v31
@@ -111,6 +113,29 @@ jobs:
           path: packaged-kernel/
           if-no-files-found: error
           compression-level: 0
+      - name: Seed LibreOffice for desktop builds on a cache miss
+        id: office
+        run: |
+          set -euo pipefail
+          package=.#nixosConfigurations.sheng-kde.pkgs.libreoffice
+          output=$(nix eval --raw "$package.outPath")
+          if nix path-info --store https://nixos-sheng.cachix.org "$output" >/dev/null 2>&1; then
+            exit 0
+          fi
+          nix build -L "$package" -o result-libreoffice
+          mkdir office-closure
+          nix path-info -r "$output" > office-closure/store-paths.txt
+          mapfile -t paths < office-closure/store-paths.txt
+          nix-store --export "${paths[@]}" | zstd -T0 -3 -o office-closure/libreoffice.nar.zst
+          (cd office-closure && sha256sum libreoffice.nar.zst > SHA256SUMS)
+          echo 'artifact=true' >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.office.outputs.artifact == 'true'
+        with:
+          name: sheng-build-libreoffice
+          path: office-closure/
+          if-no-files-found: error
+          compression-level: 0
 
   install-bundle:
     needs: [changes, release-kernel]
@@ -141,6 +166,18 @@ jobs:
           sha256sum --strict -c SHA256SUMS
           cmp flake.lock ../flake.lock
           zstd -dc sheng-kernel-closure.nar.zst | sudo "$(command -v nix-store)" --import
+      - uses: actions/download-artifact@v4
+        if: needs.release-kernel.outputs.office_artifact == 'true' && matrix.image != 'tty'
+        with:
+          name: sheng-build-libreoffice
+          path: office-closure/
+      - name: Import LibreOffice for the desktop image
+        if: needs.release-kernel.outputs.office_artifact == 'true' && matrix.image != 'tty'
+        working-directory: office-closure
+        run: |
+          set -euo pipefail
+          sha256sum --strict -c SHA256SUMS
+          zstd -dc libreoffice.nar.zst | sudo "$(command -v nix-store)" --import
       - name: Build matching rootfs and boot images
         env:
           LAYOUT: ${{ matrix.layout }}
