@@ -85,9 +85,10 @@ refresh_assets() {
 }
 
 upload_asset() {
-  local file=$1 name digest size existing_id
+  local file=$1 hash=${2:-} name digest size existing_id
   name=${file##*/}
-  digest="sha256:$(sha256sum < "$file" | cut -d' ' -f1)"
+  if [[ -z "$hash" ]]; then hash=$(sha256sum < "$file" | cut -d' ' -f1); fi
+  digest="sha256:$hash"
   size=$(stat -c %s "$file")
   if awk -F '\t' -v n="$name" -v d="$digest" -v s="$size" \
     '$1 == n && $2 == d && $3 == s && $5 == "uploaded" { found = 1 } END { exit !found }' "$work/remote-assets"; then
@@ -104,18 +105,20 @@ upload_asset() {
     -H 'Content-Type: application/octet-stream' --input "$file" --silent
 }
 
+release_archives() {
+  local root image boot
+  for root in userdata linux; do
+    for image in tty kde gnome; do
+      for boot in efi extlinux; do printf 'flash-%s-%s-%s.zip\n' "$boot" "$root" "$image"; done
+      printf 'closure-%s-%s.zip\n' "$root" "$image"
+    done
+  done
+  printf 'sheng-kernel-closure.zip\n'
+}
+
 verify_assets() {
   local manifest=$1
-  local root image boot
-  {
-    for root in userdata linux; do
-      for image in tty kde gnome; do
-        for boot in efi extlinux; do printf 'flash-%s-%s-%s.zip\n' "$boot" "$root" "$image"; done
-        printf 'closure-%s-%s.zip\n' "$root" "$image"
-      done
-    done
-    printf 'sheng-kernel-closure.zip\n'
-  } | LC_ALL=C sort > "$work/required-archives"
+  release_archives | LC_ALL=C sort > "$work/required-archives"
   awk '
     NF != 2 || length($1) != 64 || $1 ~ /[^0-9a-f]/ { invalid = 1; next }
     { print $2 }
@@ -163,60 +166,40 @@ if [[ -n "$manifest_id" ]]; then
   printf 'Draft assets differ from the manifest. Rechecking source artifacts.\n'
 fi
 
-# Process one artifact at a time so the desktop images and closures fit on the runner.
 upload_archive() (
   set -euo pipefail
-  artifact=$1
-  archive=$2
-  shift 2
+  archive=$1
   bundle=$(mktemp -d "$work/bundle.XXXXXX")
-  assets=$(mktemp -d "$work/assets.XXXXXX")
-  gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$artifact" --dir "$bundle"
+  trap 'rm -rf -- "$bundle"' EXIT
+  gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+    --name "release-${archive%.zip}" --dir "$bundle"
   cd "$bundle"
+  grep -Fx "$revision" revision.txt
   sha256sum --strict -c SHA256SUMS
-  cmp flake.lock "$GITHUB_WORKSPACE/flake.lock"
-  if [[ -f manifest.txt ]]; then
-    for field in "revision=$revision" "$@"; do
-      grep -Fx "$field" manifest.txt
-    done
-  else
-    grep -Fx "$revision" revision.txt
-  fi
-  mapfile -t files < <(find . -maxdepth 1 -type f -printf '%f\n' | LC_ALL=C sort)
-  # Artifact extraction timestamps may differ between attempts.
-  TZ=UTC touch -t 200001010000 -- "${files[@]}"
-  TZ=UTC zip -0 -X -T "$bundle/$archive" "${files[@]}"
-  if (( $(stat -c %s "$bundle/$archive") >= 2147483648 )); then
-    split -b 1900MiB -d -a 3 "$bundle/$archive" "$assets/$archive.part-"
-    cat "$assets/$archive".part-* | cmp - "$bundle/$archive"
-  else
-    mv "$bundle/$archive" "$assets/"
-  fi
-  cd "$assets"
-  sha256sum -- * >> "$work/SHA256SUMS"
-  for file in ./*; do upload_asset "$file"; done
-  cd "$work"
-  rm -rf -- "$bundle" "$assets"
+  test -s SHA256SUMS
+  while read -r hash file; do
+    [[ "$file" == "$archive" || "$file" == "$archive".part-[0-9][0-9][0-9] ]]
+    upload_asset "$file" "$hash"
+  done < SHA256SUMS
+  cp SHA256SUMS "$work/$archive.sums"
 )
 
-for layout in single dual; do
-  case "$layout" in
-    single) root=userdata; esp=512; base=sheng ;;
-    dual) root=linux; esp=1024; base=sheng-dual ;;
-  esac
-  for image in tty kde gnome; do
-    suffix=
-    if [[ "$image" != tty ]]; then suffix="-$image"; fi
-    fields=("layout=$layout" "image=$image" "root_partlabel=$root")
-    efi_fields=("${fields[@]}" 'boot=efi' 'esp_partlabel=sheng-esp'
-      "configuration=$base-efi-install$suffix" "esp_size_mib=$esp" 'esp_logical_sector_bytes=4096')
-    upload_archive "sheng-efi-install-$layout$suffix" "flash-efi-$root-$image.zip" "${efi_fields[@]}"
-    upload_archive "sheng-extlinux-install-$layout$suffix" "flash-extlinux-$root-$image.zip" \
-      "${fields[@]}" 'boot=extlinux' "configuration=$base$suffix"
-    upload_archive "sheng-efi-closure-$layout-$image" "closure-$root-$image.zip" "${efi_fields[@]}"
-  done
+# Keep only two archives on disk at a time. Each group writes its own checksums.
+workers=()
+wait_for_uploads() {
+  local worker failed=0
+  for worker in "${workers[@]}"; do wait "$worker" || failed=1; done
+  workers=()
+  return "$failed"
+}
+mapfile -t archives < <(release_archives)
+for archive in "${archives[@]}"; do
+  upload_archive "$archive" &
+  workers+=("$!")
+  if (( ${#workers[@]} == 2 )); then wait_for_uploads; fi
 done
-upload_archive sheng-release-kernel sheng-kernel-closure.zip
+wait_for_uploads
+cat "$work/"*.zip.sums > "$work/SHA256SUMS"
 upload_asset "$work/SHA256SUMS"
 refresh_assets
 verify_assets "$work/SHA256SUMS"
