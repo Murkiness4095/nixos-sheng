@@ -14,7 +14,6 @@ in
 
   config = {
     programs.firefox.enable = lib.mkDefault true;
-    environment.systemPackages = [ pkgs.libreoffice ];
 
     users.users.${cfg.userName} = {
       isNormalUser = true;
