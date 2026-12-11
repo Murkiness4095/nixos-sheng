@@ -26,6 +26,10 @@ is the upstream default branch. It checks the version against the upstream
 Makefile and records the exact revision and
 unpacked source hash. It retains the pinned Debian-sheng config.
 
+It also runs on pushes to the default branch. There it refreshes a pin only
+when that pin is at least a week old, so a delayed or dropped scheduled run is
+caught up without churning the image builds after every merge.
+
 Enable scheduled workflows and repository auto-merge. Install a GitHub App
 on this repository with write access to Contents and Pull requests. Set
 `SHENG_UPDATE_APP_CLIENT_ID` as an Actions variable and
