@@ -23,8 +23,6 @@ nix.settings = {
 
 之后按第 1 步更新个人锁文件，确认对应 CI 的 **Publish kernel outputs to Cachix** 成功，再按第 4 步预览并 rebuild。命中缓存时，Nix 自动下载这些输出。若预览仍计划编译 sheng 内核，先核对发布状态和配置，再用第 2～3 步手动导入匹配产物。
 
-KDE Plasma 和 GNOME 镜像包含 LibreOffice。个人配置可将 `pkgs.libreoffice` 加入 `environment.systemPackages`，并复用上述缓存。等对应构建的 **Publish LibreOffice to Cachix** 成功后再重建。个人配置需要求值得到同一 ARM64 软件包路径，通常意味着使用相同的 nixpkgs 锁定版本和软件包设置。
-
 ## 1. 在平板更新个人锁文件
 
 在个人配置仓库里操作。下面以 flake 主机名 `sheng` 为例，按实际配置修改。先记录当前可用世代并检查工作区改动。

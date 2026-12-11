@@ -1,7 +1,6 @@
 # Evaluated by both image workflows against their checked-out Git flake.
 { flake }:
 let
-  libreoffice = flake.nixosConfigurations.sheng-kde.pkgs.libreoffice.outPath;
   check =
     name: root:
     let
@@ -25,7 +24,6 @@ let
     assert c.programs.firefox.enable;
     assert builtins.elem "firefox" browsers;
     assert !(builtins.elem "epiphany" browsers);
-    assert builtins.any (p: p.outPath == libreoffice) c.environment.systemPackages;
     assert c.networking.hostName == name;
     assert c.sheng.rootfs.partlabel == root;
     {

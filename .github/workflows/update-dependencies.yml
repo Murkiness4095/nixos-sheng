@@ -13,7 +13,6 @@ permissions:
 
 jobs:
   propose-update:
-    if: github.event_name != 'push'
     concurrency:
       group: update-dependencies-propose-${{ matrix.dependency }}
     runs-on: ubuntu-24.04
@@ -27,6 +26,7 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
+          fetch-depth: 0
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
         with:
           extra_nix_config: experimental-features = nix-command flakes
@@ -41,6 +41,19 @@ jobs:
           if [[ -n "$existing" ]]; then
             echo "PR #$existing is already open. Keeping its candidate and any manual fixes."
             exit 0
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            # GitHub drops scheduled runs. On pushes, catch up only when the
+            # pin is at least a week old so merges do not churn the builds.
+            case "$DEPENDENCY" in
+              nixpkgs) pin_ts=$(jq -r '.nodes.nixpkgs.locked.lastModified' flake.lock) ;;
+              kernel) pin_ts=$(git log -1 --format=%ct -- packages/kernel/source.json) ;;
+            esac
+            age_days=$(( ( $(date +%s) - pin_ts ) / 86400 ))
+            if (( age_days < 7 )); then
+              echo "$DEPENDENCY pin is ${age_days}d old; skipping push catch-up."
+              exit 0
+            fi
           fi
           case "$DEPENDENCY" in
             nixpkgs) nix flake update nixpkgs ;;
