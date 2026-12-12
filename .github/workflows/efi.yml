@@ -7,6 +7,11 @@ on:
     paths: [packages/kernel/source.json]
   workflow_dispatch:
     inputs:
+      esp_size_mib:
+        description: ESP image size for install-bundle (MiB)
+        type: choice
+        default: "1024"
+        options: ["1024"]
       layout:
         description: Root layout for the hardware generation closure
         type: choice
@@ -141,7 +146,7 @@ jobs:
           LAYOUT: ${{ matrix.layout }}
           IMAGE: ${{ matrix.image }}
           BOOT: ${{ matrix.boot }}
-          ESP_SIZE_MIB: 1024
+          ESP_SIZE_MIB: ${{ (github.event_name == 'workflow_dispatch' && inputs.layout != 'both' && inputs.esp_size_mib) || '1024' }}
         run: |
           set -euo pipefail
           case "$LAYOUT" in
@@ -168,7 +173,11 @@ jobs:
           zstd -T0 -3 result-root/sheng-rootfs.sparse.img -o bundle/sheng-rootfs.sparse.img.zst
           cp result-uboot/boot.img flake.lock bundle/
           if [[ "$BOOT" == efi ]]; then
-            nix build -L "$system.system.build.shengEspImage1GiB" -o result-esp
+            case "$ESP_SIZE_MIB" in
+              1024) esp_image=shengEspImage1GiB ;;
+              *) exit 1 ;;
+            esac
+            nix build -L "$system.system.build.$esp_image" -o result-esp
             cp result-esp/sheng-esp.sparse.img bundle/
           fi
           {
