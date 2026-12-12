@@ -29,7 +29,8 @@ ESP 分区标签 `sheng-esp`，但根分区和 U-Boot 镜像必须按下表配�
    双系统按验证过的 Android A、Linux B 布局操作。保留可启动的 extlinux
    世代及 `/boot` 中的 DTB。
 2. 准备独立的 GPT EFI System 分区，标签为 `sheng-esp`，格式为 FAT32。
-   512 MiB 是实测参考值，容量还要覆盖计划保留的内核、initrd 和更新余量。
+   安装包现在固定使用 1 GiB 的 ESP 镜像，请至少预留 1 GiB；容量还要覆盖
+   计划保留的内核、initrd 和更新余量。
    如果没有空闲区间，先备份并确认可恢复。已有 ext4 需要缩小时，
    按[保留 ext4 数据的缩容流程](#无空闲空间时保留-ext4-数据)先离线缩小文件系统，再缩短其 GPT 分区。
    有空闲空间时，按下文[创建 ESP](#在设备上创建-sheng-esp)的空闲空间分支执行。保留数据的迁移不能用全新安装的「允许覆盖根分区」步骤。仅对刚创建、标签已核对且未挂载的空分区格式化，已有 FAT32 ESP 请保留原内容。
@@ -178,15 +179,15 @@ partprobe "$disk"
 | `sheng-esp.sparse.img` | 只写入已创建的 `sheng-esp`。ABL 未暴露该分区时，按下文使用 Recovery。 |
 | `boot.img` | 先在 ABL 用 `fastboot boot boot.img`。通过验证后写入确认过的 Linux 启动槽。已验证的双系统布局只写 `boot_b`。 |
 
-**先按实际 ESP 容量选择产物。** 本项目实测平板的 ESP 是 **512 MiB**。
-全新安装工作流默认生成 **1024 MiB（1 GiB）** 的 ESP 镜像，不能写入
-512 MiB 分区。如果复用已有的 512 MiB ESP，构建时选 `esp_size_mib=512`；
-如果新建分区并沿用工作流默认值，就至少预留 1 GiB。下载后核对
-`manifest.txt` 中的 `esp_size_mib`。原地迁移只写启动文件，可以复用容量足够的
-现有 ESP，无需刷 ESP 镜像。
+**ESP 镜像现在固定为 1 GiB。** 安装包统一由 `shengEspImage1GiB` 生成，
+`manifest.txt` 中的 `esp_size_mib` 固定为 `1024`，不能写入更小的分区。
+本项目平板原有的 512 MiB ESP 已完成扩容迁移；其他仍为 512 MiB 的设备需要
+先扩容，或继续使用已发布的旧 512 MiB 安装包（旧产物不受影响，其
+`manifest.txt` 仍记录 `esp_size_mib=512`）。原地迁移只写启动文件，可以复用
+容量足够的现有 ESP，无需刷 ESP 镜像。
 
 **EFI experiments** 工作流选择 `task=install-bundle`，并选择 `layout=single`
-或 `layout=dual`。用 `esp_size_mib` 选 512 或 1024 MiB，默认 1024。下载同一产物中的 `boot.img`、`sheng-rootfs.sparse.img.zst`
+或 `layout=dual`。ESP 镜像固定为 1 GiB。下载同一产物中的 `boot.img`、`sheng-rootfs.sparse.img.zst`
 和 `sheng-esp.sparse.img`。先运行 `sha256sum -c SHA256SUMS`，然后核对
 `manifest.txt` 的布局和根分区标签。完整单系统布局上的整套镜像
 的直接首启还没有真机验证。需要已验证路径时，先装 extlinux，再按上节迁移。
@@ -336,7 +337,7 @@ lsblk -b -o PATH,SIZE,PARTLABEL,PARTTYPE "$disk"
 U-Boot 会尝试 rootfs 里的 extlinux 救援条目。只恢复启动镜像不需要擦除 rootfs。
 
 单系统真机测试使用双系统 GPT 上的 476.9 GiB `userdata` 和现有 512 MiB
-ESP。首版产物暴露了 FAT 扇区大小和世代路径两个问题。手动应用对应修正后，
+ESP（该项目平板后来已将 ESP 迁移到 1 GiB）。首版产物暴露了 FAT 扇区大小和世代路径两个问题。手动应用对应修正后，
 从 EFI 首启条目启动成功，根文件系统扩容后约 448 GiB 可用，随后从正式第 1
 世代条目再次启动成功。完整单系统 GPT 已离线检查。欢迎在 GitHub Issues
 反馈完整单系统布局的实测结果，附上设备容量、CI 产物、首启容量和世代接管、

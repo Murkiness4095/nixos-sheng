@@ -35,7 +35,6 @@ let
   '';
 in
 {
-  system.build.shengEspImage = mkEspImage 512;
   system.build.shengEspImage1GiB = mkEspImage 1024;
 
   # Retry on later boots if generation installation fails. Do not remove
