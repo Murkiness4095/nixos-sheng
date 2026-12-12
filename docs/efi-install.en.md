@@ -26,8 +26,9 @@ the EFI U-Boot image.
    existing ESP. Keep a bootable extlinux generation and its DTB under
    `/boot`. The tested dual-boot layout uses Android A and Linux B.
 2. Prepare an independent GPT EFI System partition, labeled `sheng-esp` and
-   formatted as FAT32. The test used 512 MiB. Size it for the generations you
-   plan to keep and leave room for updates. If an existing ext4 filesystem
+   formatted as FAT32. The install bundle now always ships a 1 GiB ESP image,
+   so reserve at least 1 GiB. Size it for the generations you plan to keep
+   and leave room for updates. If an existing ext4 filesystem
    must shrink, back it up and verify recovery, then shrink it offline before
    shortening its GPT partition. Follow [the ext4 preservation procedure](#make-room-while-preserving-ext4-data).
    If there is enough free space, use the free-space path under [Create the ESP](#create-sheng-esp-on-the-tablet). The fresh-install shrink procedure assumes that rootfs will be overwritten. Format only a verified, unmounted, newly created empty ESP. Keep the contents of an existing FAT32 ESP.
@@ -184,15 +185,17 @@ Inspect GPT → create and verify sheng-esp → decompress rootfs
 | `sheng-esp.sparse.img` | Write only to the ESP you created as `sheng-esp`. If ABL does not expose it, use Recovery as described below. |
 | `boot.img` | Run `fastboot boot boot.img` in ABL first. After validation, flash the verified Linux boot slot. The tested dual-boot layout uses only `boot_b`. |
 
-**Choose the bundle size to match the actual partition.** The test tablet
-has a **512 MiB** ESP. The workflow defaults to a **1024 MiB (1 GiB)** ESP
-image, which does not fit that partition. Set `esp_size_mib=512` to reuse
-an existing 512 MiB ESP, or reserve at least 1 GiB for the default bundle.
-Check `esp_size_mib` in `manifest.txt`. In-place migration writes boot files
-and can reuse an existing ESP with enough free space without flashing an image.
+**The ESP image is now fixed at 1 GiB.** Every bundle is built from
+`shengEspImage1GiB`, and `manifest.txt` always records `esp_size_mib=1024`,
+so it cannot be written to a smaller partition. This tablet's original
+512 MiB ESP has been grown to 1 GiB. Devices that still have a 512 MiB ESP
+must grow it first, or keep using an older published 512 MiB bundle, whose
+own manifest still records `esp_size_mib=512` and is unaffected by this
+change. In-place migration writes boot files and can reuse an existing ESP
+with enough free space without flashing an image.
 
 Run **EFI experiments** with `task=install-bundle` and select `layout=single`
-or `layout=dual`. Set `esp_size_mib` to 512 or 1024, with 1024 as the default. Download `boot.img`, `sheng-rootfs.sparse.img.zst`, and
+or `layout=dual`. The ESP image is always 1 GiB. Download `boot.img`, `sheng-rootfs.sparse.img.zst`, and
 `sheng-esp.sparse.img` from the same artifact. Run `sha256sum -c SHA256SUMS`,
 then check the layout and root partition label in `manifest.txt`. ARM CI
 built both bundles. Direct first boot on a full single-system layout has not been
@@ -360,7 +363,8 @@ extlinux rescue entry. Restoring the boot image alone does not require
 erasing the root filesystem.
 
 Single-system hardware testing used a 476.9 GiB `userdata` and a 512 MiB
-ESP on a dual-boot GPT. The original bundle exposed a FAT sector-size
+ESP on a dual-boot GPT (this tablet's ESP has since been migrated to 1 GiB).
+The original bundle exposed a FAT sector-size
 mismatch and a generation path issue. After applying the fixes manually,
 the seed EFI entry booted, the root filesystem grew to about 448 GiB
 available, and the regular generation 1 entry booted on the next restart.
