@@ -35,12 +35,21 @@ in
 {
   singleKde = check "sheng-kde" "userdata";
   singleGnome = check "sheng-gnome" "userdata";
+  singleDenial = check "sheng-denial" "userdata";
   dualKde = check "sheng-dual-kde" "linux";
   dualGnome = check "sheng-dual-gnome" "linux";
+  dualDenial = check "sheng-dual-denial" "linux";
   singleEfiKde = check "sheng-efi-install-kde" "userdata";
   singleEfiGnome = check "sheng-efi-install-gnome" "userdata";
+  singleEfiDenial = check "sheng-efi-install-denial" "userdata";
   dualEfiKde = check "sheng-dual-efi-install-kde" "linux";
   dualEfiGnome = check "sheng-dual-efi-install-gnome" "linux";
+  dualEfiDenial = check "sheng-dual-efi-install-denial" "linux";
+  denialMobile =
+    let c = flake.nixosConfigurations.sheng-denial.config;
+    in assert c.environment.etc."denial/session.conf".text == "DENIAL_SHELL_PROFILE=mobile\n";
+    assert c.services.displayManager.defaultSession == "denial";
+    true;
   customUser =
     let
       c =

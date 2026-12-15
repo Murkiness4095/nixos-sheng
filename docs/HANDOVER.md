@@ -163,12 +163,13 @@ nix-env -p /nix/var/nix/profiles/system --set "$candidate"
 
 | 工作流 | 镜像 artifact | 系统闭包 artifact | 目标 |
 | --- | --- | --- | --- |
-| `build` | `sheng-flashable` (+ `sheng-kde-flashable`, `sheng-gnome-flashable`) | `sheng-system-closure` | `nixos`、`u-boot`、配置 `sheng` |
-| `build-dual` | `sheng-dual-flashable` (+ `sheng-dual-kde-flashable`, `sheng-dual-gnome-flashable`) | `sheng-dual-system-closure` | `nixos-dual`、`u-boot-dual`、配置 `sheng-dual` |
-自动运行导出更新闭包。需要安装镜像时，在对应工作流的 **Run workflow** 中选择 `image=tty`、`kde` 或 `gnome`，只构建并上传所选镜像。默认 `none`。
+| `build` | `sheng-flashable` (+ `sheng-kde-flashable`, `sheng-gnome-flashable`, `sheng-denial-flashable`) | `sheng-system-closure` | `nixos`、`u-boot`、配置 `sheng` |
+| `build-dual` | `sheng-dual-flashable` (+ `sheng-dual-kde-flashable`, `sheng-dual-gnome-flashable`, `sheng-dual-denial-flashable`) | `sheng-dual-system-closure` | `nixos-dual`、`u-boot-dual`、配置 `sheng-dual` |
+自动运行导出更新闭包。需要安装镜像时，在对应工作流的 **Run workflow** 中选择 `image=tty`、`kde`、`gnome` 或 `denial`，只构建并上传所选镜像。默认 `none`。
 
-`build` 和 `build-dual` 工作流都额外导出各自的 KDE/GNOME 桌面镜像；
+`build` 和 `build-dual` 工作流都额外导出各自的 KDE/GNOME/Denial 桌面镜像；
 它们复用同一 U-Boot，仅替换 rootfs，桌面支持目前仅完成配置求值，尚未做实机桌面验收。
+Denial 镜像默认使用移动端 shell（`DENIAL_SHELL_PROFILE=mobile`）。
 
 镜像/内核/U-Boot 输出面向 `aarch64-linux`，上述构建命令应在 ARM CI 或已配置远程 ARM builder 的环境执行。
 x86 主机默认 `packages.x86_64-linux` 没有这些板级镜像属性；可用完整
@@ -178,6 +179,8 @@ x86 主机默认 `packages.x86_64-linux` 没有这些板级镜像属性；可用
 完整系统闭包使用 `sheng-system-closure.nar.zst`，参见上面的单、双系统 artifact 名称。
 代码 push 到 main 默认运行两种，手动触发按 workflow 分别选择，没有一个单/双系统下拉框。
 重编内核优先使用 CI；已有内核闭包跨分支复用是缓存优化，新的输出路径仍需真正构建。
+`build` 在 `main` 上还会把 Denial 包的闭包推送到 `nixos-sheng` Cachix；
+Denial 自身则从 `nix-packages` 的 Cachix 替换，避免重复编译 Flutter 包。
 缓存上传收尾可能比产物生成晚，核对 artifact 已出现和整条 CI 成功是两项不同检查。
 
 ## 刷写、恢复和日志

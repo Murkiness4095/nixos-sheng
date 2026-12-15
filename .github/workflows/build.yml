@@ -13,7 +13,7 @@ on:
         description: Build one install image, or only export update closures
         type: choice
         default: none
-        options: [none, tty, kde, gnome]
+        options: [none, tty, kde, gnome, denial]
       tty_username:
         description: TTY autologin username for TTY install images
         default: root
@@ -64,8 +64,8 @@ jobs:
             experimental-features = nix-command flakes
             keep-env-derivations = true
             keep-outputs = true
-            extra-substituters = https://nixos-sheng.cachix.org
-            extra-trusted-public-keys = nixos-sheng.cachix.org-1:sZk2C+LKVnPSRyGGprFft8ZFXUF07Hr/XiQFOyOp+yY=
+            extra-substituters = https://nixos-sheng.cachix.org https://nix-packages.cachix.org
+            extra-trusted-public-keys = nixos-sheng.cachix.org-1:sZk2C+LKVnPSRyGGprFft8ZFXUF07Hr/XiQFOyOp+yY= nix-packages.cachix.org-1:Mx8MBa+WI8CVVfbGr2MArBvR6ZYkiuoRjmuwMR5nkAk=
 
       - name: Restore Nix store cache
         uses: nix-community/cache-nix-action@v7
@@ -170,6 +170,23 @@ jobs:
           set -euo pipefail
           mapfile -t kernel_outputs < kernel-artifacts/kernel-outputs.txt
           nix run --inputs-from . nixpkgs#cachix -- push nixos-sheng "${kernel_outputs[@]}"
+
+      - name: Build Denial for the binary cache
+        if: github.repository == 'Murkiness4095/nixos-sheng' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        run: |
+          set -euo pipefail
+          mkdir -p denial-cache
+          nix build -L '.#nixosConfigurations.sheng-denial.config.programs.denial.package^*' \
+            -o result-denial-package --print-out-paths > denial-cache/denial-outputs.txt
+
+      - name: Publish Denial outputs to Cachix
+        if: github.repository == 'Murkiness4095/nixos-sheng' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          mapfile -t denial_outputs < denial-cache/denial-outputs.txt
+          nix run --inputs-from . nixpkgs#cachix -- push nixos-sheng "${denial_outputs[@]}"
 
       - name: Build and compare personal configuration templates
         run: |
@@ -284,6 +301,23 @@ jobs:
           name: sheng-gnome-flashable
           if-no-files-found: error
           path: gnome-artifacts/
+      - name: Build and upload Denial desktop rootfs
+        if: github.event_name == 'workflow_dispatch' && inputs.image == 'denial'
+        run: |
+          set -euo pipefail
+          nix build -L .#nixos-denial -o result-denial
+          img=result-denial/sheng-rootfs.sparse.img
+          test -f "$img"
+          mkdir -p denial-artifacts
+          cp result-uboot/boot.img denial-artifacts/sheng-boot.img
+          nix shell nixpkgs#zstd -c zstd -T0 --long=27 -3 -f "$img" -o denial-artifacts/sheng-rootfs-denial.sparse.img.zst
+      - name: Upload Denial desktop flashable
+        if: github.event_name == 'workflow_dispatch' && inputs.image == 'denial'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sheng-denial-flashable
+          if-no-files-found: error
+          path: denial-artifacts/
       - name: Save Nix store cache on failure
         if: failure()
         uses: nix-community/cache-nix-action/save@v7

@@ -452,7 +452,7 @@ software.
 - **[DEVELOPMENT.md](DEVELOPMENT.md)** — the scripts, the three diagnostic side channels,
   how to opt into debug builds, and the hazards worth knowing before you change anything.
 
-## KDE / GNOME desktop image accounts
+## KDE / GNOME / Denial desktop image accounts
 
 Desktop images use a configurable regular user (default **`nixos`**), initial
 password **`nixos`**, and GUI autologin. Change the password after installation (`passwd`) and configure
@@ -466,9 +466,14 @@ declare a normal user in your NixOS configuration, rebuild, then log out and sel
 that user. Reflashing the root filesystem is unnecessary.
 
 Desktop image hostnames match their flake configuration names: `sheng-kde`,
-`sheng-gnome`, `sheng-dual-kde`, and `sheng-dual-gnome`. Keep the corresponding
-configuration when rebuilding; selecting `#sheng` or `#sheng-dual` selects the CLI
-variant. Older images require an explicit desktop configuration selector.
+`sheng-gnome`, `sheng-denial`, `sheng-dual-kde`, `sheng-dual-gnome`, and
+`sheng-dual-denial`. Keep the corresponding configuration when rebuilding;
+selecting `#sheng` or `#sheng-dual` selects the CLI variant. Older images require
+an explicit desktop configuration selector. The Denial image starts its mobile
+shell by default (`DENIAL_SHELL_PROFILE=mobile` in `/etc/denial/session.conf`);
+remove that line to use Denial's desktop shell. CI substitutes Denial from
+`nix-packages.cachix.org` and publishes built Denial closures to
+`nixos-sheng.cachix.org`.
 
 The root-session failure was confirmed from a KDE user's systemd logs on
 2026-11-08. The account correction does not establish physical speaker playback
@@ -479,8 +484,9 @@ speaker result is documented separately in `peripheral-validation.md`.
 ### Customize the desktop image username
 
 In Actions → `build` (single) or `build-dual` → Run workflow, set
-`desktop_username`. It applies to both KDE and GNOME outputs of that run; CLI
-images keep their existing root console. Push/PR builds use `nixos` by default.
+`desktop_username`. It applies to every desktop output of that run (KDE, GNOME
+and Denial); CLI images keep their existing root console. Push/PR builds use
+`nixos` by default.
 Use 1–31 lowercase letters, digits, `_` or `-`, starting with a letter or `_`;
 `root` is forbidden. Existing system account names may also conflict and must
 not be reused.
@@ -508,7 +514,7 @@ installed account requires separately migrating its home and ownership.
 ### Desktop image applications
 
 These are basic desktop images, separate from the maintainer's personal Niri
-configuration. Both GNOME and KDE include Firefox; GNOME's default Epiphany
+configuration. GNOME, KDE and Denial include Firefox; GNOME's default Epiphany
 browser is excluded to keep browser selection consistent.
 Both single- and dual-system variants use the same desktop profiles. CLI images
 keep their console-oriented package selection and do not enable Firefox.
