@@ -13,7 +13,7 @@ on:
         description: Build one install image, or only export update closures
         type: choice
         default: none
-        options: [none, tty, kde, gnome]
+        options: [none, tty, kde, gnome, denial]
       tty_username:
         description: TTY autologin username for TTY install images
         default: root
@@ -64,8 +64,8 @@ jobs:
             experimental-features = nix-command flakes
             keep-env-derivations = true
             keep-outputs = true
-            extra-substituters = https://nixos-sheng.cachix.org
-            extra-trusted-public-keys = nixos-sheng.cachix.org-1:sZk2C+LKVnPSRyGGprFft8ZFXUF07Hr/XiQFOyOp+yY=
+            extra-substituters = https://nixos-sheng.cachix.org https://nix-packages.cachix.org
+            extra-trusted-public-keys = nixos-sheng.cachix.org-1:sZk2C+LKVnPSRyGGprFft8ZFXUF07Hr/XiQFOyOp+yY= nix-packages.cachix.org-1:Mx8MBa+WI8CVVfbGr2MArBvR6ZYkiuoRjmuwMR5nkAk=
 
       - name: Restore Nix store cache
         uses: nix-community/cache-nix-action@v7
@@ -308,6 +308,23 @@ jobs:
           name: sheng-dual-gnome-flashable
           if-no-files-found: error
           path: dual-gnome-artifacts/
+      - name: Build and upload dual-system Denial desktop rootfs
+        if: github.event_name == 'workflow_dispatch' && inputs.image == 'denial'
+        run: |
+          set -euo pipefail
+          nix build -L .#nixos-dual-denial -o result-dual-denial
+          img=result-dual-denial/sheng-rootfs.sparse.img
+          test -f "$img"
+          mkdir -p dual-denial-artifacts
+          cp result-uboot/boot.img dual-denial-artifacts/sheng-boot-dual.img
+          nix shell nixpkgs#zstd -c zstd -T0 --long=27 -3 -f "$img" -o dual-denial-artifacts/sheng-rootfs-dual-denial.sparse.img.zst
+      - name: Upload dual-system Denial desktop flashable
+        if: github.event_name == 'workflow_dispatch' && inputs.image == 'denial'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sheng-dual-denial-flashable
+          if-no-files-found: error
+          path: dual-denial-artifacts/
       - name: Save Nix store cache on failure
         if: failure()
         uses: nix-community/cache-nix-action/save@v7

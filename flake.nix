@@ -12,6 +12,15 @@
     };
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
 
+    # Denial packages and its NixOS module, shared with the owner's package
+    # repository. This is the tip of its updates/denial branch, which carries
+    # Denial 0.7.3 until it lands on main. Follows our nixpkgs so its
+    # dependencies use one revision.
+    nix-packages = {
+      url = "github:Murkiness4095/nix-packages/edb0f604fc42e3f5a129f410a86432af0796aa70";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # Not a flake; buildUBoot just needs the tree. Override to iterate
     # without pushing: nix build .#u-boot --override-input u-boot-src ../u-boot
     u-boot-src = {
@@ -27,6 +36,7 @@
       u-boot-src,
       u-boot-efi-src,
       u-boot-efi-internal-src,
+      nix-packages,
     }:
     let
       # Building for this on anything else needs a remote builder.
@@ -65,6 +75,45 @@
         ./modules/desktop-image.nix
         desktopModule
       ];
+
+      denialOverlay = nix-packages.overlays.default;
+      denialModules = [
+        nix-packages.nixosModules.denial
+        ./modules/desktop-image.nix
+        ./modules/desktop-denial.nix
+      ];
+
+      efiGenerationsOverlays = [ (import ./modules/systemd-boot-mixed-generations.nix) ];
+      efiGenerationsModule = { lib, pkgs, ... }: {
+        # The kernel already has CONFIG_EFI_STUB=y. Advertise it to systemd-boot.
+        boot.kernelPackages = lib.mkForce (pkgs.linuxPackagesFor (pkgs.shengKernel // {
+          features = (pkgs.shengKernel.features or { }) // { efiBootStub = true; };
+        }));
+        boot.loader.systemd-boot.enable = true;
+        boot.initrd.enable = true;
+        boot.loader.systemd-boot.installDeviceTree = true;
+        boot.loader.efi.canTouchEfiVariables = false;
+        boot.loader.efi.efiSysMountPoint = "/efi";
+        fileSystems."/efi" = {
+          device = "/dev/disk/by-partlabel/sheng-esp";
+          fsType = "vfat";
+          options = [ "umask=0077" "nofail" ];
+        };
+        assertions = [ {
+          assertion = pkgs.shengKernel.config.isYes "EFI_STUB";
+          message = "The sheng EFI test kernel must enable CONFIG_EFI_STUB.";
+        } ];
+      };
+      # EFI install bases carry the Denial overlay so the denial module can be
+      # extended onto them after pkgs has been instantiated.
+      shengEfiDenial = self.lib.shengSystem {
+        inherit nixpkgs;
+        overlays = efiGenerationsOverlays ++ [ denialOverlay ];
+        modules = [ efiGenerationsModule ];
+      };
+      shengDualEfiDenial = shengEfiDenial.extendModules {
+        modules = [ { sheng.rootfs.partlabel = "linux"; } ];
+      };
 
       sheng = self.lib.shengSystem {
         inherit nixpkgs;
@@ -123,6 +172,23 @@
           ./modules/desktop-image.nix
           ./modules/desktop-gnome.nix
         ];
+      };
+
+      shengDenial = self.lib.shengSystem {
+        inherit nixpkgs;
+        overlays = [ denialOverlay ];
+        modules = [ { networking.hostName = "sheng-denial"; } ] ++ denialModules;
+      };
+
+      shengDualDenial = self.lib.shengSystem {
+        inherit nixpkgs;
+        overlays = [ denialOverlay ];
+        modules = [
+          {
+            sheng.rootfs.partlabel = "linux";
+            networking.hostName = "sheng-dual-denial";
+          }
+        ] ++ denialModules;
       };
 
       mkScripts =
@@ -219,30 +285,9 @@
 
       nixosConfigurations.sheng = sheng;
       nixosConfigurations.sheng-efi-generations = self.lib.shengSystem {
-        overlays = [ (import ./modules/systemd-boot-mixed-generations.nix) ];
+        overlays = efiGenerationsOverlays;
         inherit nixpkgs;
-        modules = [
-          ({ lib, pkgs, ... }: {
-            # The kernel already has CONFIG_EFI_STUB=y. Advertise it to systemd-boot.
-            boot.kernelPackages = lib.mkForce (pkgs.linuxPackagesFor (pkgs.shengKernel // {
-              features = (pkgs.shengKernel.features or { }) // { efiBootStub = true; };
-            }));
-            boot.loader.systemd-boot.enable = true;
-            boot.initrd.enable = true;
-            boot.loader.systemd-boot.installDeviceTree = true;
-            boot.loader.efi.canTouchEfiVariables = false;
-            boot.loader.efi.efiSysMountPoint = "/efi";
-            fileSystems."/efi" = {
-              device = "/dev/disk/by-partlabel/sheng-esp";
-              fsType = "vfat";
-              options = [ "umask=0077" "nofail" ];
-            };
-            assertions = [ {
-              assertion = pkgs.shengKernel.config.isYes "EFI_STUB";
-              message = "The sheng EFI test kernel must enable CONFIG_EFI_STUB.";
-            } ];
-          })
-        ];
+        modules = [ efiGenerationsModule ];
       };
       nixosConfigurations.sheng-dual-efi-generations = self.nixosConfigurations.sheng-efi-generations.extendModules {
         modules = [ {
@@ -262,6 +307,8 @@
       nixosConfigurations.sheng-efi-install-gnome = efiDesktopInstall self.nixosConfigurations.sheng-efi-generations "sheng-efi-install-gnome" ./modules/desktop-gnome.nix;
       nixosConfigurations.sheng-dual-efi-install-kde = efiDesktopInstall self.nixosConfigurations.sheng-dual-efi-generations "sheng-dual-efi-install-kde" ./modules/desktop-kde.nix;
       nixosConfigurations.sheng-dual-efi-install-gnome = efiDesktopInstall self.nixosConfigurations.sheng-dual-efi-generations "sheng-dual-efi-install-gnome" ./modules/desktop-gnome.nix;
+      nixosConfigurations.sheng-efi-install-denial = efiInstall shengEfiDenial "sheng-efi-install-denial" denialModules;
+      nixosConfigurations.sheng-dual-efi-install-denial = efiInstall shengDualEfiDenial "sheng-dual-efi-install-denial" denialModules;
       nixosConfigurations.sheng-efi-tty = self.lib.shengSystem {
         inherit nixpkgs;
         modules = [ (ttyAccount "nixos") ];
@@ -271,6 +318,8 @@
       nixosConfigurations.sheng-gnome = shengGnome;
       nixosConfigurations.sheng-dual-kde = shengDualKde;
       nixosConfigurations.sheng-dual-gnome = shengDualGnome;
+      nixosConfigurations.sheng-denial = shengDenial;
+      nixosConfigurations.sheng-dual-denial = shengDualDenial;
       # Opt-in stage-1 validation target. The normal image outputs retain
       # their known-good direct ext4 boot until hardware validation completes.
       nixosConfigurations.sheng-dual-initrd = self.lib.shengSystem {
@@ -301,6 +350,8 @@
             nixos-gnome = shengGnome.config.system.build.shengImage;
             nixos-dual-kde = shengDualKde.config.system.build.shengImage;
             nixos-dual-gnome = shengDualGnome.config.system.build.shengImage;
+            nixos-denial = shengDenial.config.system.build.shengImage;
+            nixos-dual-denial = shengDualDenial.config.system.build.shengImage;
 
             u-boot = pkgs.callPackage ./packages/u-boot {
               src = u-boot-src;

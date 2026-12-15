@@ -82,8 +82,8 @@ jobs:
         with:
           extra_nix_config: &sheng_cache |
             experimental-features = nix-command flakes
-            extra-substituters = https://nixos-sheng.cachix.org
-            extra-trusted-public-keys = nixos-sheng.cachix.org-1:sZk2C+LKVnPSRyGGprFft8ZFXUF07Hr/XiQFOyOp+yY=
+            extra-substituters = https://nixos-sheng.cachix.org https://nix-packages.cachix.org
+            extra-trusted-public-keys = nixos-sheng.cachix.org-1:sZk2C+LKVnPSRyGGprFft8ZFXUF07Hr/XiQFOyOp+yY= nix-packages.cachix.org-1:Mx8MBa+WI8CVVfbGr2MArBvR6ZYkiuoRjmuwMR5nkAk=
       - name: Export shared kernel outputs
         run: |
           set -euo pipefail
@@ -121,7 +121,7 @@ jobs:
       fail-fast: false
       matrix:
         layout: ${{ fromJSON((github.event_name != 'workflow_dispatch' || inputs.layout == 'both') && '["single","dual"]' || format('["{0}"]', inputs.layout)) }}
-        image: ${{ fromJSON((needs.changes.outputs.kernel_release == 'true' || needs.changes.outputs.release_check == 'true') && '["tty","kde","gnome"]' || '["tty"]') }}
+        image: ${{ fromJSON((needs.changes.outputs.kernel_release == 'true' || needs.changes.outputs.release_check == 'true') && '["tty","kde","gnome","denial"]' || '["tty"]') }}
         boot: ${{ fromJSON((needs.changes.outputs.kernel_release == 'true' || needs.changes.outputs.release_check == 'true') && '["efi","extlinux"]' || '["efi"]') }}
     steps:
       - uses: actions/checkout@v4
@@ -161,7 +161,7 @@ jobs:
           esac
           case "$IMAGE" in
             tty) ;;
-            kde|gnome) config="$config-$IMAGE" ;;
+            kde|gnome|denial) config="$config-$IMAGE" ;;
             *) exit 1 ;;
           esac
           system=".#nixosConfigurations.$config.config"
