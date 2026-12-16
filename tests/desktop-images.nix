@@ -46,14 +46,25 @@ in
   dualEfiGnome = check "sheng-dual-efi-install-gnome" "linux";
   dualEfiDenial = check "sheng-dual-efi-install-denial" "linux";
   denialMobile =
-    let c = flake.nixosConfigurations.sheng-denial.config;
-    in assert c.environment.etc."denial/session.conf".text == "DENIAL_SHELL_PROFILE=mobile\n";
+    let
+      c = flake.nixosConfigurations.sheng-denial.config;
+    in
+    assert c.environment.etc."denial/session.conf".text == "DENIAL_SHELL_PROFILE=mobile\n";
     assert c.programs.denial.enable;
     assert !c.services.displayManager.sddm.enable;
-    assert c.services.greetd.settings.initial_session.command
+    assert
+      c.services.greetd.settings.initial_session.command
       == "${c.programs.denial.package}/bin/denial-session --start-locked";
-    assert c.services.greetd.settings.initial_session.user
-      == (import ../image-settings.nix).userName;
+    assert c.services.greetd.settings.initial_session.user == (import ../image-settings.nix).userName;
+    # Denial reads orientation from org.steinerd; the bridge republishes
+    # iio-sensor-proxy under that name.
+    assert builtins.elem "multi-user.target" c.systemd.services.steinerd-bridge.wantedBy;
+    assert builtins.elem "iio-sensor-proxy.service" c.systemd.services.steinerd-bridge.wants;
+    assert c.systemd.services.steinerd-bridge.serviceConfig.Restart == "on-failure";
+    assert
+      builtins.match ".*/bin/steinerd-bridge" c.systemd.services.steinerd-bridge.serviceConfig.ExecStart
+      != null;
+    assert builtins.any (package: (package.name or "") == "org.steinerd.conf") c.services.dbus.packages;
     true;
   customUser =
     let
