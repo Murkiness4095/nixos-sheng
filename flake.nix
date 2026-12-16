@@ -1,6 +1,15 @@
 {
   description = "NixOS and U-Boot for the Xiaomi Pad 6S Pro 12.4 (sheng, SM8550)";
 
+  # Lets a device rebuild pull kernel and Denial closures from the project
+  # cache without configuring substituters by hand first.
+  nixConfig = {
+    extra-substituters = [ "https://nixos-sheng.cachix.org" ];
+    extra-trusted-public-keys = [
+      "nixos-sheng.cachix.org-1:sZk2C+LKVnPSRyGGprFft8ZFXUF07Hr/XiQFOyOp+yY="
+    ];
+  };
+
   inputs = {
     u-boot-efi-internal-src = {
       url = "github:Murkiness4095/u-boot/adabd4b4365cdf2c3b3dde63c4aca390d610b56c";
@@ -76,11 +85,10 @@
         desktopModule
       ];
 
-      denialOverlay = nix-packages.overlays.default;
       denialModules = [
-        nix-packages.nixosModules.denial
         ./modules/desktop-image.nix
-        ./modules/desktop-denial.nix
+        self.nixosModules.denial
+        { programs.denial.enable = true; }
       ];
 
       efiGenerationsOverlays = [ (import ./modules/systemd-boot-mixed-generations.nix) ];
@@ -104,11 +112,9 @@
           message = "The sheng EFI test kernel must enable CONFIG_EFI_STUB.";
         } ];
       };
-      # EFI install bases carry the Denial overlay so the denial module can be
-      # extended onto them after pkgs has been instantiated.
       shengEfiDenial = self.lib.shengSystem {
         inherit nixpkgs;
-        overlays = efiGenerationsOverlays ++ [ denialOverlay ];
+        overlays = efiGenerationsOverlays;
         modules = [ efiGenerationsModule ];
       };
       shengDualEfiDenial = shengEfiDenial.extendModules {
@@ -176,13 +182,11 @@
 
       shengDenial = self.lib.shengSystem {
         inherit nixpkgs;
-        overlays = [ denialOverlay ];
         modules = [ { networking.hostName = "sheng-denial"; } ] ++ denialModules;
       };
 
       shengDualDenial = self.lib.shengSystem {
         inherit nixpkgs;
-        overlays = [ denialOverlay ];
         modules = [
           {
             sheng.rootfs.partlabel = "linux";
@@ -279,6 +283,13 @@
       nixosModules = {
         default = ./modules;
         firmware = ./modules/firmware.nix;
+        denial = { pkgs, ... }: {
+          imports = [
+            nix-packages.nixosModules.denial
+            ./modules/desktop-denial.nix
+          ];
+          programs.denial.package = nix-packages.packages.${pkgs.stdenv.hostPlatform.system}.denial;
+        };
       };
 
       overlays.default = import ./overlay.nix;
