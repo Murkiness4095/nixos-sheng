@@ -48,7 +48,12 @@ in
   denialMobile =
     let c = flake.nixosConfigurations.sheng-denial.config;
     in assert c.environment.etc."denial/session.conf".text == "DENIAL_SHELL_PROFILE=mobile\n";
-    assert c.services.displayManager.defaultSession == "denial";
+    assert c.programs.denial.enable;
+    assert !c.services.displayManager.sddm.enable;
+    assert c.services.greetd.settings.initial_session.command
+      == "${c.programs.denial.package}/bin/denial-session --start-locked";
+    assert c.services.greetd.settings.initial_session.user
+      == (import ../image-settings.nix).userName;
     true;
   customUser =
     let

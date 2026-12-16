@@ -475,6 +475,13 @@ remove that line to use Denial's desktop shell. CI substitutes Denial from
 `nix-packages.cachix.org` and publishes built Denial closures to
 `nixos-sheng.cachix.org`.
 
+Denial is also an opt-in module for an existing installation, so no reflash is
+needed: import `nixosModules.denial` and set
+`programs.denial.enable = true`, or rebuild with the matching
+`#sheng-denial` / `#sheng-dual-denial` configuration. The flake's `nixConfig`
+points rebuilds at `nixos-sheng.cachix.org`, so the Denial closure is
+substituted instead of rebuilt.
+
 The root-session failure was confirmed from a KDE user's systemd logs on
 2026-11-08. The account correction does not establish physical speaker playback
 or full GNOME/KDE hardware compatibility; desktop routing, rotation, suspend and
