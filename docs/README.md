@@ -471,9 +471,9 @@ Desktop image hostnames match their flake configuration names: `sheng-kde`,
 selecting `#sheng` or `#sheng-dual` selects the CLI variant. Older images require
 an explicit desktop configuration selector. The Denial image starts its mobile
 shell by default (`DENIAL_SHELL_PROFILE=mobile` in `/etc/denial/session.conf`);
-remove that line to use Denial's desktop shell. CI substitutes Denial from
-`nix-packages.cachix.org` and publishes built Denial closures to
-`nixos-sheng.cachix.org`.
+remove that line to use Denial's desktop shell. Denial 0.7.4 comes from
+upstream's release bundles plus a compositor built in this flake; CI publishes
+the built Denial closure to `nixos-sheng.cachix.org`.
 
 Denial is also an opt-in module for an existing installation, so no reflash is
 needed: import `nixosModules.denial` and set
@@ -481,6 +481,10 @@ needed: import `nixosModules.denial` and set
 `#sheng-denial` / `#sheng-dual-denial` configuration. The flake's `nixConfig`
 points rebuilds at `nixos-sheng.cachix.org`, so the Denial closure is
 substituted instead of rebuilt.
+
+Denial 0.7.4 reads orientation from `iio-sensor-proxy` when `org.steinerd` is
+not on the bus. sheng's firmware stack already provides that service, so no
+private sensor bridge is installed.
 
 The root-session failure was confirmed from a KDE user's systemd logs on
 2026-11-08. The account correction does not establish physical speaker playback
