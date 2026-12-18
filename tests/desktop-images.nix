@@ -19,6 +19,7 @@ let
     assert user != "root";
     assert user == (import ../image-settings.nix).userName;
     assert c.users.users.${user}.isNormalUser;
+    assert c.users.users.${user}.initialPassword == "sheng";
     assert c.services.pipewire.enable && c.services.pipewire.pulse.enable;
     assert c.services.pipewire.wireplumber.enable && c.security.rtkit.enable;
     assert c.programs.firefox.enable;

@@ -20,6 +20,10 @@ on:
         required: true
         default: single
         options: [single, dual, generations, sheng-generations, internal-esp, install-bundle]
+      gapps:
+        description: Include Google apps (GApps) in the Denial install bundles
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -55,7 +59,7 @@ jobs:
       fail-fast: false
       matrix:
         layout: ${{ fromJSON((github.event_name != 'workflow_dispatch' || inputs.layout == 'both') && '["single","dual"]' || format('["{0}"]', inputs.layout)) }}
-        image: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["tty","denial","denial-gapps"]' || '["tty"]') }}
+        image: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["denial"]' || '["tty"]') }}
         boot: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["efi","extlinux"]' || '["efi"]') }}
     steps:
       - uses: actions/checkout@v4
@@ -70,6 +74,7 @@ jobs:
           LAYOUT: ${{ matrix.layout }}
           IMAGE: ${{ matrix.image }}
           BOOT: ${{ matrix.boot }}
+          GAPPS: ${{ inputs.gapps }}
           ESP_SIZE_MIB: ${{ (github.event_name == 'workflow_dispatch' && inputs.layout != 'both' && inputs.esp_size_mib) || '1024' }}
         run: |
           set -euo pipefail
@@ -85,7 +90,10 @@ jobs:
           esac
           case "$IMAGE" in
             tty) ;;
-            denial|denial-gapps) config="$config-$IMAGE" ;;
+            denial)
+              config="$config-denial"
+              if [[ "$GAPPS" == true ]]; then config="$config-gapps"; fi
+              ;;
             *) exit 1 ;;
           esac
           system=".#nixosConfigurations.$config.config"
@@ -106,7 +114,9 @@ jobs:
           fi
           {
             printf 'layout=%s\nroot_partlabel=%s\nconfiguration=%s\nboot=%s\n' "$LAYOUT" "$root" "$config" "$BOOT"
-            printf 'image=%s\n' "$IMAGE"
+            image_name="$IMAGE"
+            if [[ "$IMAGE" == denial && "$GAPPS" == true ]]; then image_name=denial-gapps; fi
+            printf 'image=%s\n' "$image_name"
             printf 'revision=%s\n' "$(git rev-parse HEAD)"
             if [[ "$BOOT" == efi ]]; then
               printf 'esp_partlabel=sheng-esp\nesp_size_mib=%s\nesp_logical_sector_bytes=4096\n' "$ESP_SIZE_MIB"
@@ -116,7 +126,7 @@ jobs:
           (cd bundle && sha256sum *.img *.zst flake.lock manifest.txt > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: sheng-${{ matrix.boot }}-install-${{ matrix.layout }}${{ matrix.image != 'tty' && format('-{0}', matrix.image) || '' }}
+          name: sheng-${{ matrix.boot }}-install-${{ matrix.layout }}${{ matrix.image != 'tty' && format('-{0}{1}', matrix.image, inputs.gapps && '-gapps' || '') || '' }}
           path: bundle/
           if-no-files-found: error
           compression-level: 0

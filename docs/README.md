@@ -454,8 +454,8 @@ software.
 
 ## Denial desktop image accounts
 
-Desktop images use a configurable regular user (default **`nixos`**), initial
-password **`nixos`**, and GUI autologin. Change the password after installation (`passwd`) and configure
+Desktop images use a configurable regular user (default **`sheng`**), initial
+password **`sheng`**, and GUI autologin. Change the password after installation (`passwd`) and configure
 login policy for your own use. CLI images retain their existing root console;
 importing the board module into a personal configuration does not create this user.
 
@@ -485,8 +485,9 @@ not on the bus. sheng's firmware stack already provides that service, so no
 private sensor bridge is installed.
 
 Denial images include Droidloom, which runs Android apps in Wayland windows.
-`denial` has no Google apps; `denial-gapps` adds Play Store, Play services and
-Google Services Framework, which must be present before Android first starts.
+Tick `gapps` in the workflow (or set `programs.droidloom.gapps = true`) to add
+Play Store, Play services and Google Services Framework, which must be present
+before Android first starts.
 Droidloom uses the upstream aarch64 prebuilt packages pinned in
 `packages/droidloom/release.json`.
 
@@ -501,7 +502,7 @@ in `peripheral-validation.md`.
 In Actions → `build` (single) or `build-dual` → Run workflow, set
 `desktop_username`. It applies to the Denial output of that run; CLI images
 keep their existing root console. Push/PR builds use
-`nixos` by default.
+`sheng` by default.
 Use 1–31 lowercase letters, digits, `_` or `-`, starting with a letter or `_`;
 `root` is forbidden. Existing system account names may also conflict and must
 not be reused.
@@ -519,7 +520,7 @@ Then build the desired existing output, for example `nix build .#nixos-denial` o
 included in the image's `/etc/nixos` source. This keeps the chosen username on
 later rebuilds. In an extended desktop configuration, the NixOS option
 `sheng.desktop.userName = "tablet";` can override the default as well.
-The initial password remains `nixos`; change it after installation. Do not put
+The initial password is `sheng`; change it after installation. Do not put
 private passwords or password hashes into public Actions inputs.
 
 Changing this setting is intended for building a new image; renaming an existing

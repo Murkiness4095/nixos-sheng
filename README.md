@@ -28,11 +28,11 @@ Xiaomi Pad 6S Pro（sheng）的标准 NixOS + U-Boot 移植，提供独立的单
 Actions 中 `build` 构建单系统，`build-dual` 构建双系统；修改代码推送到 `main` 会分别触发两条工作流，
 EFI 安装产物使用 U-Boot + systemd-boot，需要 `sheng-esp`；extlinux 产物从根分区的 `/boot/extlinux` 启动，无需 ESP。已有 extlinux 系统可按指南原地迁移。[EFI 安装与迁移](docs/efi-install.md)
 EFI 临时启动与虚拟机验证的选项见 [EFI 实验说明](docs/efi-probe.md#actions-里选哪个)。
-手动运行时先选择单系统或双系统工作流，再用 `image` 选择 `tty`、`denial` 或 `denial-gapps`。
-构建 `tty` 时可填写 `tty_username`。默认 `root`，填写其他用户名会创建普通用户并自动登录。
+手动运行时先选择单系统或双系统工作流，`image` 选 `denial`，需要 Google 应用时再勾选 `gapps`。
+`desktop_username` 可改桌面用户名，默认 `sheng`；初始密码也是 `sheng`。
 默认 `none` 只生成更新用闭包。普通提交和 PR 跑检查并导出闭包。
 仓库不发布 Release。需要安装包时在 Actions 手动构建并下载产物。
-EFI 和 extlinux 各可构建单系统 `userdata`、双系统 `linux` 的 TTY、Denial、Denial + Google 应用安装包，共 12 套；`build`/`build-dual` 另导出内核闭包和系统闭包。Denial 镜像默认使用移动端 shell，并内置在 Wayland 窗口中运行 Android 应用的 Droidloom。`denial` 不含 Google 应用；`denial-gapps` 含 Play 商店、Play 服务和 Google Services Framework，且必须在 Android 首次启动前就位。
+EFI 和 extlinux 各可构建单系统 `userdata`、双系统 `linux` 的 Denial 安装包；GApps 由勾选框选择，共 8 套。`build`/`build-dual` 另导出内核闭包和系统闭包。Denial 镜像默认使用移动端 shell，并内置在 Wayland 窗口中运行 Android 应用的 Droidloom。不勾选 `gapps` 时不含 Google 应用；勾选后加入 Play 商店、Play 服务和 Google Services Framework，且必须在 Android 首次启动前就位。
 已安装的设备可按[内核更新指南](docs/kernel-update.md)配置 Cachix，更新个人配置时自动下载匹配的预编译内核。
 
 刷写前先确认模式：现有 `fastboot-flash`、`flash-uboot` 会写两个 boot 槽，`flash-rootfs` 会擦写
