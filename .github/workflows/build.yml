@@ -10,18 +10,22 @@ on:
   workflow_dispatch:
     inputs:
       image:
-        description: Build one install image, or only export update closures
+        description: Build the Denial install image, or only export update closures
         type: choice
         default: none
-        options: [none, tty, kde, gnome, denial]
-      tty_username:
-        description: TTY autologin username for TTY install images
-        default: root
-        type: string
+        options: [none, denial]
+      with_gapps:
+        description: "1. With GApps (带 Google 应用)"
+        type: boolean
+        default: false
+      without_gapps:
+        description: "2. Without GApps (不带 Google 应用)"
+        type: boolean
+        default: true
       desktop_username:
-        description: "Desktop login username (initial password remains nixos)"
+        description: "Desktop login username (initial password is sheng)"
         required: false
-        default: nixos
+        default: sheng
         type: string
 
 concurrency:
@@ -43,19 +47,20 @@ jobs:
 
       - name: Configure image usernames
         env:
-          TTY_USERNAME: ${{ inputs.image == 'tty' && inputs.tty_username || 'root' }}
-          DESKTOP_USERNAME: ${{ inputs.desktop_username || 'nixos' }}
+          DESKTOP_USERNAME: ${{ inputs.desktop_username || 'sheng' }}
+          WITH_GAPPS: ${{ inputs.with_gapps }}
+          WITHOUT_GAPPS: ${{ inputs.without_gapps }}
         run: |
           set -euo pipefail
+          if [[ "${{ github.event_name }}" == workflow_dispatch && "$WITH_GAPPS" == "$WITHOUT_GAPPS" ]]; then
+            echo "Select exactly one: with_gapps or without_gapps." >&2
+            exit 1
+          fi
           if [[ ! "$DESKTOP_USERNAME" =~ ^[a-z_][a-z0-9_-]{0,30}$ || "$DESKTOP_USERNAME" == root ]]; then
             echo "Invalid desktop username: use 1-31 lowercase letters, digits, _ or -, starting with a letter or _. root is not allowed." >&2
             exit 1
           fi
-          if [[ ! "$TTY_USERNAME" =~ ^[a-z_][a-z0-9_-]{0,30}$ ]]; then
-            echo "Invalid TTY username: use 1-31 lowercase letters, digits, _ or -, starting with a letter or _." >&2
-            exit 1
-          fi
-          printf '{ userName = "%s"; ttyUserName = "%s"; }\n' "$DESKTOP_USERNAME" "$TTY_USERNAME" > image-settings.nix
+          printf '{ userName = "%s"; ttyUserName = "root"; }\n' "$DESKTOP_USERNAME" > image-settings.nix
 
       - name: Install Nix
         uses: cachix/install-nix-action@v31
@@ -192,7 +197,6 @@ jobs:
         run: |
           set -euo pipefail
           nix build -L .#nixosConfigurations.sheng.config.system.build.toplevel -o result-system
-          if [[ "${{ inputs.image == 'tty' && inputs.tty_username != 'root' }}" == true ]]; then exit 0; fi
           nix build -L .#nixosConfigurations.sheng-efi-generations.config.system.build.toplevel -o result-efi-template-base
           for template in minimal flake-parts; do
             nix build -L "./examples/$template#nixosConfigurations.sheng.config.system.build.toplevel" \
@@ -236,86 +240,32 @@ jobs:
           if-no-files-found: error
           path: system-artifacts/
 
-      - name: Build rootfs image
-        if: github.event_name == 'workflow_dispatch' && inputs.image == 'tty'
-        run: nix build -L .#nixos -o result-image
-
-      - name: Verify and compress rootfs image
-        if: github.event_name == 'workflow_dispatch' && inputs.image == 'tty'
-        run: |
-          set -euo pipefail
-          img=result-image/sheng-rootfs.sparse.img
-          test -f "$img"
-          magic=$(od -An -tx1 -N4 "$img" | tr -d ' \n')
-          test "$magic" = "3aff26ed"
-          ls -lh "$img"
-          mkdir -p artifacts
-          cp result-uboot/boot.img artifacts/sheng-boot.img
-          nix shell nixpkgs#zstd -c zstd -T0 --long=27 -3 -f "$img" -o artifacts/sheng-rootfs.sparse.img.zst
-          ls -lh artifacts
-
-      - name: Upload artifacts
-        if: github.event_name == 'workflow_dispatch' && inputs.image == 'tty'
-        uses: actions/upload-artifact@v4
-        with:
-          name: sheng-flashable
-          if-no-files-found: error
-          path: |
-            artifacts/sheng-boot.img
-            artifacts/sheng-rootfs.sparse.img.zst
       - name: Verify desktop image accounts and audio defaults
         run: nix eval --json --impure --expr 'import ./tests/desktop-images.nix { flake = builtins.getFlake ("git+file://" + toString ./.); }'
 
-      - name: Build and upload KDE desktop rootfs
-        if: github.event_name == 'workflow_dispatch' && inputs.image == 'kde'
-        run: |
-          set -euo pipefail
-          nix build -L .#nixos-kde -o result-kde
-          img=result-kde/sheng-rootfs.sparse.img
-          test -f "$img"
-          mkdir -p kde-artifacts
-          cp result-uboot/boot.img kde-artifacts/sheng-boot.img
-          nix shell nixpkgs#zstd -c zstd -T0 --long=27 -3 -f "$img" -o kde-artifacts/sheng-rootfs-kde.sparse.img.zst
-      - name: Upload KDE desktop flashable
-        if: github.event_name == 'workflow_dispatch' && inputs.image == 'kde'
-        uses: actions/upload-artifact@v4
-        with:
-          name: sheng-kde-flashable
-          if-no-files-found: error
-          path: kde-artifacts/
-
-      - name: Build and upload GNOME desktop rootfs
-        if: github.event_name == 'workflow_dispatch' && inputs.image == 'gnome'
-        run: |
-          set -euo pipefail
-          nix build -L .#nixos-gnome -o result-gnome
-          img=result-gnome/sheng-rootfs.sparse.img
-          test -f "$img"
-          mkdir -p gnome-artifacts
-          cp result-uboot/boot.img gnome-artifacts/sheng-boot.img
-          nix shell nixpkgs#zstd -c zstd -T0 --long=27 -3 -f "$img" -o gnome-artifacts/sheng-rootfs-gnome.sparse.img.zst
-      - name: Upload GNOME desktop flashable
-        if: github.event_name == 'workflow_dispatch' && inputs.image == 'gnome'
-        uses: actions/upload-artifact@v4
-        with:
-          name: sheng-gnome-flashable
-          if-no-files-found: error
-          path: gnome-artifacts/
       - name: Build and upload Denial desktop rootfs
         if: github.event_name == 'workflow_dispatch' && inputs.image == 'denial'
+        env:
+          GAPPS: ${{ inputs.with_gapps }}
         run: |
           set -euo pipefail
-          nix build -L .#nixos-denial -o result-denial
+          output=nixos-denial
+          suffix=
+          if [[ "$GAPPS" == true ]]; then
+            output=nixos-denial-gapps
+            suffix=-gapps
+          fi
+          nix build -L ".#$output" -o result-denial
           img=result-denial/sheng-rootfs.sparse.img
           test -f "$img"
           mkdir -p denial-artifacts
           cp result-uboot/boot.img denial-artifacts/sheng-boot.img
-          nix shell nixpkgs#zstd -c zstd -T0 --long=27 -3 -f "$img" -o denial-artifacts/sheng-rootfs-denial.sparse.img.zst
+          nix shell nixpkgs#zstd -c zstd -T0 --long=27 -3 -f "$img" -o "denial-artifacts/sheng-rootfs-denial$suffix.sparse.img.zst"
       - name: Upload Denial desktop flashable
         if: github.event_name == 'workflow_dispatch' && inputs.image == 'denial'
         uses: actions/upload-artifact@v4
         with:
-          name: sheng-denial-flashable
+          name: sheng-denial${{ inputs.with_gapps && '-gapps' || '' }}-flashable
           if-no-files-found: error
           path: denial-artifacts/
       - name: Save Nix store cache on failure

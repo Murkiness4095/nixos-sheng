@@ -79,15 +79,14 @@
           ({ lib, ... }: { networking.hostName = lib.mkForce name; })
         ] ++ extraModules;
       };
-      efiDesktopInstall = base: name: desktopModule: efiInstall base name [
-        ./modules/desktop-image.nix
-        desktopModule
-      ];
-
       denialModules = [
         ./modules/desktop-image.nix
         self.nixosModules.denial
-        { programs.denial.enable = true; }
+        ./packages/droidloom/module.nix
+        {
+          programs.denial.enable = true;
+          programs.droidloom.enable = true;
+        }
       ];
 
       efiGenerationsOverlays = [ (import ./modules/systemd-boot-mixed-generations.nix) ];
@@ -137,48 +136,6 @@
           }
         ];
       };
-      shengKde = self.lib.shengSystem {
-        inherit nixpkgs;
-        modules = [
-          { networking.hostName = "sheng-kde"; }
-          ./modules/desktop-image.nix
-          ./modules/desktop-kde.nix
-        ];
-      };
-
-      shengGnome = self.lib.shengSystem {
-        inherit nixpkgs;
-        modules = [
-          { networking.hostName = "sheng-gnome"; }
-          ./modules/desktop-image.nix
-          ./modules/desktop-gnome.nix
-        ];
-      };
-
-      shengDualKde = self.lib.shengSystem {
-        inherit nixpkgs;
-        modules = [
-          {
-            sheng.rootfs.partlabel = "linux";
-            networking.hostName = "sheng-dual-kde";
-          }
-          ./modules/desktop-image.nix
-          ./modules/desktop-kde.nix
-        ];
-      };
-
-      shengDualGnome = self.lib.shengSystem {
-        inherit nixpkgs;
-        modules = [
-          {
-            sheng.rootfs.partlabel = "linux";
-            networking.hostName = "sheng-dual-gnome";
-          }
-          ./modules/desktop-image.nix
-          ./modules/desktop-gnome.nix
-        ];
-      };
-
       shengDenial = self.lib.shengSystem {
         inherit nixpkgs;
         modules = [ { networking.hostName = "sheng-denial"; } ] ++ denialModules;
@@ -192,6 +149,24 @@
             networking.hostName = "sheng-dual-denial";
           }
         ] ++ denialModules;
+      };
+
+      shengDenialGapps = shengDenial.extendModules {
+        modules = [
+          ({ lib, ... }: {
+            networking.hostName = lib.mkForce "sheng-denial-gapps";
+            programs.droidloom.gapps = true;
+          })
+        ];
+      };
+
+      shengDualDenialGapps = shengDualDenial.extendModules {
+        modules = [
+          ({ lib, ... }: {
+            networking.hostName = lib.mkForce "sheng-dual-denial-gapps";
+            programs.droidloom.gapps = true;
+          })
+        ];
       };
 
       mkScripts =
@@ -318,23 +293,19 @@
       };
       nixosConfigurations.sheng-efi-install = efiInstall self.nixosConfigurations.sheng-efi-generations "sheng-efi-install" [ (ttyAccount ttyUser) ];
       nixosConfigurations.sheng-dual-efi-install = efiInstall self.nixosConfigurations.sheng-dual-efi-generations "sheng-dual-efi-install" [ (ttyAccount ttyUser) ];
-      nixosConfigurations.sheng-efi-install-kde = efiDesktopInstall self.nixosConfigurations.sheng-efi-generations "sheng-efi-install-kde" ./modules/desktop-kde.nix;
-      nixosConfigurations.sheng-efi-install-gnome = efiDesktopInstall self.nixosConfigurations.sheng-efi-generations "sheng-efi-install-gnome" ./modules/desktop-gnome.nix;
-      nixosConfigurations.sheng-dual-efi-install-kde = efiDesktopInstall self.nixosConfigurations.sheng-dual-efi-generations "sheng-dual-efi-install-kde" ./modules/desktop-kde.nix;
-      nixosConfigurations.sheng-dual-efi-install-gnome = efiDesktopInstall self.nixosConfigurations.sheng-dual-efi-generations "sheng-dual-efi-install-gnome" ./modules/desktop-gnome.nix;
       nixosConfigurations.sheng-efi-install-denial = efiInstall shengEfiDenial "sheng-efi-install-denial" denialModules;
       nixosConfigurations.sheng-dual-efi-install-denial = efiInstall shengDualEfiDenial "sheng-dual-efi-install-denial" denialModules;
+      nixosConfigurations.sheng-efi-install-denial-gapps = efiInstall shengEfiDenial "sheng-efi-install-denial-gapps" (denialModules ++ [ { programs.droidloom.gapps = true; } ]);
+      nixosConfigurations.sheng-dual-efi-install-denial-gapps = efiInstall shengDualEfiDenial "sheng-dual-efi-install-denial-gapps" (denialModules ++ [ { programs.droidloom.gapps = true; } ]);
       nixosConfigurations.sheng-efi-tty = self.lib.shengSystem {
         inherit nixpkgs;
         modules = [ (ttyAccount "nixos") ];
       };
       nixosConfigurations.sheng-dual = shengDual;
-      nixosConfigurations.sheng-kde = shengKde;
-      nixosConfigurations.sheng-gnome = shengGnome;
-      nixosConfigurations.sheng-dual-kde = shengDualKde;
-      nixosConfigurations.sheng-dual-gnome = shengDualGnome;
       nixosConfigurations.sheng-denial = shengDenial;
       nixosConfigurations.sheng-dual-denial = shengDualDenial;
+      nixosConfigurations.sheng-denial-gapps = shengDenialGapps;
+      nixosConfigurations.sheng-dual-denial-gapps = shengDualDenialGapps;
       # Opt-in stage-1 validation target. The normal image outputs retain
       # their known-good direct ext4 boot until hardware validation completes.
       nixosConfigurations.sheng-dual-initrd = self.lib.shengSystem {
@@ -361,12 +332,10 @@
 
             nixos = sheng.config.system.build.shengImage;
             nixos-dual = shengDual.config.system.build.shengImage;
-            nixos-kde = shengKde.config.system.build.shengImage;
-            nixos-gnome = shengGnome.config.system.build.shengImage;
-            nixos-dual-kde = shengDualKde.config.system.build.shengImage;
-            nixos-dual-gnome = shengDualGnome.config.system.build.shengImage;
             nixos-denial = shengDenial.config.system.build.shengImage;
             nixos-dual-denial = shengDualDenial.config.system.build.shengImage;
+            nixos-denial-gapps = shengDenialGapps.config.system.build.shengImage;
+            nixos-dual-denial-gapps = shengDualDenialGapps.config.system.build.shengImage;
 
             u-boot = pkgs.callPackage ./packages/u-boot {
               src = u-boot-src;

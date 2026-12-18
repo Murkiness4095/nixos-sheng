@@ -163,11 +163,11 @@ nix-env -p /nix/var/nix/profiles/system --set "$candidate"
 
 | 工作流 | 镜像 artifact | 系统闭包 artifact | 目标 |
 | --- | --- | --- | --- |
-| `build` | `sheng-flashable` (+ `sheng-kde-flashable`, `sheng-gnome-flashable`, `sheng-denial-flashable`) | `sheng-system-closure` | `nixos`、`u-boot`、配置 `sheng` |
-| `build-dual` | `sheng-dual-flashable` (+ `sheng-dual-kde-flashable`, `sheng-dual-gnome-flashable`, `sheng-dual-denial-flashable`) | `sheng-dual-system-closure` | `nixos-dual`、`u-boot-dual`、配置 `sheng-dual` |
-自动运行导出更新闭包。需要安装镜像时，在对应工作流的 **Run workflow** 中选择 `image=tty`、`kde`、`gnome` 或 `denial`，只构建并上传所选镜像。默认 `none`。
+| `build` | `sheng-denial-flashable`（勾选 GApps 时为 `sheng-denial-gapps-flashable`） | `sheng-system-closure` | `sheng`、`u-boot`、配置 `sheng` |
+| `build-dual` | `sheng-dual-denial-flashable`（勾选 GApps 时为 `sheng-dual-denial-gapps-flashable`） | `sheng-dual-system-closure` | `sheng-dual`、`u-boot-dual`、配置 `sheng-dual` |
+自动运行导出更新闭包。需要安装镜像时，在对应工作流的 **Run workflow** 中选择 `image=denial`，再在 `with_gapps` / `without_gapps` 中勾选一个，只构建并上传所选镜像。默认 `none`。
 
-`build` 和 `build-dual` 工作流都额外导出各自的 KDE/GNOME/Denial 桌面镜像；
+`build` 和 `build-dual` 工作流都额外导出各自的 Denial 桌面镜像（含 Droidloom，选 `with_gapps` 时另含 Google 应用）；
 它们复用同一 U-Boot，仅替换 rootfs，桌面支持目前仅完成配置求值，尚未做实机桌面验收。
 Denial 镜像默认使用移动端 shell（`DENIAL_SHELL_PROFILE=mobile`）。
 
@@ -218,7 +218,7 @@ USB tty 权限不足的临时 udev 方法，以及主机脚本的 macOS 假设�
 
 本机私有证据位于仓库工作区的 `artifacts/sheng-debug/`，通过本机 Git exclude 排除，并非公共仓库内容。
 换一台电脑/clone 不会自动获得这些文件。`/tmp/sheng-device-audit/` 的一次性脚本和调试密钥也不保证跨重启存在。
-不要把它们作为发布脚本的固定依赖，不要把临时 SSH 地址或私钥写入公开交接文档。
+不要把它们作为构建脚本的固定依赖，不要把临时 SSH 地址或私钥写入公开交接文档。
 
 | 本机路径（相对工作区） | 内容 |
 | --- | --- |
@@ -245,7 +245,7 @@ GNOME/KDE 镜像现增加独立的 `desktop-image.nix`：普通用户 `nixos`、
 四种镜像主机名也与对应 flake 输出一致，避免默认 rebuild 误选 CLI。
 两条 ARM 镜像工作流增加 `tests/desktop-images.nix` 配置回归检查。
 本地检查只做配置求值，不编译内核；修复后的实际 KDE/GNOME 扬声器播放仍待验收。
-默认账户及已有安装处理见 [桌面镜像账户说明](README.md#kde--gnome-desktop-image-accounts)。
+默认账户及已有安装处理见 [桌面镜像账户说明](README.md#denial-desktop-image-accounts)。
 
 修复提交 `b7716e8` 经 [PR #4](https://github.com/Murkiness4095/nixos-sheng/pull/4)
 合并为 `e672b08`。以下 ARM CI 均通过，四种桌面产物均已上传：
@@ -267,6 +267,9 @@ CI 内五项配置检查均通过（四种桌面及 CLI 账户保持不变），
 默认值。两条工作流的 `desktop_username` 输入在构建前写入该文件，随镜像源码保存，
 使后续 rebuild 保留账户名；TTY 镜像不创建普通用户。默认值仍为 nixos，初始密码
 仍为 nixos。该后续修改的 CI 证据需单独记录，不与上述已完成构建混同。
+
+2026-12-19 起桌面镜像默认用户名和初始密码改为 `sheng`；GApps 由工作流的
+`with_gapps` / `without_gapps` 勾选框选择，镜像下拉只保留 `denial`。
 
 
 ## 2026-11-09：维护主线转向个人 Niri

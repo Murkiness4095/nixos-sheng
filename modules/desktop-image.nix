@@ -18,7 +18,7 @@ in
     users.users.${cfg.userName} = {
       isNormalUser = true;
       description = "NixOS desktop user";
-      initialPassword = lib.mkDefault "nixos";
+      initialPassword = lib.mkDefault "sheng";
       extraGroups = [
         "wheel"
         "networkmanager"

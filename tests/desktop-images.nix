@@ -19,11 +19,13 @@ let
     assert user != "root";
     assert user == (import ../image-settings.nix).userName;
     assert c.users.users.${user}.isNormalUser;
+    assert c.users.users.${user}.initialPassword == "sheng";
     assert c.services.pipewire.enable && c.services.pipewire.pulse.enable;
     assert c.services.pipewire.wireplumber.enable && c.security.rtkit.enable;
     assert c.programs.firefox.enable;
     assert builtins.elem "firefox" browsers;
     assert !(builtins.elem "epiphany" browsers);
+    assert c.programs.droidloom.enable;
     assert c.networking.hostName == name;
     assert c.sheng.rootfs.partlabel == root;
     {
@@ -33,18 +35,24 @@ let
     };
 in
 {
-  singleKde = check "sheng-kde" "userdata";
-  singleGnome = check "sheng-gnome" "userdata";
   singleDenial = check "sheng-denial" "userdata";
-  dualKde = check "sheng-dual-kde" "linux";
-  dualGnome = check "sheng-dual-gnome" "linux";
   dualDenial = check "sheng-dual-denial" "linux";
-  singleEfiKde = check "sheng-efi-install-kde" "userdata";
-  singleEfiGnome = check "sheng-efi-install-gnome" "userdata";
+  singleDenialGapps = check "sheng-denial-gapps" "userdata";
+  dualDenialGapps = check "sheng-dual-denial-gapps" "linux";
   singleEfiDenial = check "sheng-efi-install-denial" "userdata";
-  dualEfiKde = check "sheng-dual-efi-install-kde" "linux";
-  dualEfiGnome = check "sheng-dual-efi-install-gnome" "linux";
   dualEfiDenial = check "sheng-dual-efi-install-denial" "linux";
+  singleEfiDenialGapps = check "sheng-efi-install-denial-gapps" "userdata";
+  dualEfiDenialGapps = check "sheng-dual-efi-install-denial-gapps" "linux";
+  denialDroidloom =
+    let
+      plain = flake.nixosConfigurations.sheng-denial.config;
+      gapps = flake.nixosConfigurations.sheng-denial-gapps.config;
+    in
+    assert plain.programs.droidloom.enable;
+    assert !plain.programs.droidloom.gapps;
+    assert gapps.programs.droidloom.enable;
+    assert gapps.programs.droidloom.gapps;
+    true;
   denialMobile =
     let
       c = flake.nixosConfigurations.sheng-denial.config;
@@ -67,7 +75,7 @@ in
   customUser =
     let
       c =
-        (flake.nixosConfigurations.sheng-dual-kde.extendModules {
+        (flake.nixosConfigurations.sheng-dual-denial.extendModules {
           modules = [ { sheng.desktop.userName = "tablet"; } ];
         }).config;
     in

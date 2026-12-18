@@ -452,10 +452,10 @@ software.
 - **[DEVELOPMENT.md](DEVELOPMENT.md)** — the scripts, the three diagnostic side channels,
   how to opt into debug builds, and the hazards worth knowing before you change anything.
 
-## KDE / GNOME / Denial desktop image accounts
+## Denial desktop image accounts
 
-Desktop images use a configurable regular user (default **`nixos`**), initial
-password **`nixos`**, and GUI autologin. Change the password after installation (`passwd`) and configure
+Desktop images use a configurable regular user (default **`sheng`**), initial
+password **`sheng`**, and GUI autologin. Change the password after installation (`passwd`) and configure
 login policy for your own use. CLI images retain their existing root console;
 importing the board module into a personal configuration does not create this user.
 
@@ -465,11 +465,9 @@ session; removing that condition is not the fix. On an existing installation,
 declare a normal user in your NixOS configuration, rebuild, then log out and select
 that user. Reflashing the root filesystem is unnecessary.
 
-Desktop image hostnames match their flake configuration names: `sheng-kde`,
-`sheng-gnome`, `sheng-denial`, `sheng-dual-kde`, `sheng-dual-gnome`, and
-`sheng-dual-denial`. Keep the corresponding configuration when rebuilding;
-selecting `#sheng` or `#sheng-dual` selects the CLI variant. Older images require
-an explicit desktop configuration selector. The Denial image starts its mobile
+Desktop image hostnames match their flake configuration names: `sheng-denial`
+and `sheng-dual-denial`. Keep the corresponding configuration when rebuilding;
+selecting `#sheng` or `#sheng-dual` selects the CLI variant. The Denial image starts its mobile
 shell by default (`DENIAL_SHELL_PROFILE=mobile` in `/etc/denial/session.conf`);
 remove that line to use Denial's desktop shell. Denial 0.7.4 comes from
 upstream's release bundles plus a compositor built in this flake; CI publishes
@@ -486,18 +484,26 @@ Denial 0.7.4 reads orientation from `iio-sensor-proxy` when `org.steinerd` is
 not on the bus. sheng's firmware stack already provides that service, so no
 private sensor bridge is installed.
 
-The root-session failure was confirmed from a KDE user's systemd logs on
-2026-11-08. The account correction does not establish physical speaker playback
-or full GNOME/KDE hardware compatibility; desktop routing, rotation, suspend and
-on-screen keyboard still require device testing. The previously measured ALSA
-speaker result is documented separately in `peripheral-validation.md`.
+Denial images include Droidloom, which runs Android apps in Wayland windows.
+Tick `with_gapps` (and untick `without_gapps`) in the workflow, or set
+`programs.droidloom.gapps = true`, to add
+Play Store, Play services and Google Services Framework, which must be present
+before Android first starts.
+Droidloom uses the upstream aarch64 prebuilt packages pinned in
+`packages/droidloom/release.json`.
+
+The root-session failure was confirmed from a user's systemd logs on
+2026-11-08. The account correction does not establish physical speaker playback;
+desktop routing, rotation, suspend and on-screen keyboard still require device
+testing. The previously measured ALSA speaker result is documented separately
+in `peripheral-validation.md`.
 
 ### Customize the desktop image username
 
 In Actions → `build` (single) or `build-dual` → Run workflow, set
-`desktop_username`. It applies to every desktop output of that run (KDE, GNOME
-and Denial); CLI images keep their existing root console. Push/PR builds use
-`nixos` by default.
+`desktop_username`. It applies to the Denial output of that run; CLI images
+keep their existing root console. Push/PR builds use
+`sheng` by default.
 Use 1–31 lowercase letters, digits, `_` or `-`, starting with a letter or `_`;
 `root` is forbidden. Existing system account names may also conflict and must
 not be reused.
@@ -510,12 +516,12 @@ For a local image build, edit the tracked `image-settings.nix` before building:
 }
 ```
 
-Then build the desired existing output, for example `nix build .#nixos-kde` or
-`nix build .#nixos-dual-gnome`. Actions writes the same settings file, which is
+Then build the desired existing output, for example `nix build .#nixos-denial` or
+`nix build .#nixos-dual-denial`. Actions writes the same settings file, which is
 included in the image's `/etc/nixos` source. This keeps the chosen username on
 later rebuilds. In an extended desktop configuration, the NixOS option
 `sheng.desktop.userName = "tablet";` can override the default as well.
-The initial password remains `nixos`; change it after installation. Do not put
+The initial password is `sheng`; change it after installation. Do not put
 private passwords or password hashes into public Actions inputs.
 
 Changing this setting is intended for building a new image; renaming an existing
@@ -525,9 +531,8 @@ installed account requires separately migrating its home and ownership.
 ### Desktop image applications
 
 These are basic desktop images, separate from the maintainer's personal Niri
-configuration. GNOME, KDE and Denial include Firefox; GNOME's default Epiphany
-browser is excluded to keep browser selection consistent.
-Both single- and dual-system variants use the same desktop profiles. CLI images
+configuration. Denial includes Firefox.
+Both single- and dual-system variants use the same Denial profile. CLI images
 keep their console-oriented package selection and do not enable Firefox.
 Additional applications belong in your own NixOS configuration and can be added
 through a normal rebuild without reflashing the root filesystem.

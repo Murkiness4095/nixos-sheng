@@ -13,7 +13,7 @@
 | `single` | 单系统 NixOS（根分区 `userdata`）。临时启动后，在 U-Boot 菜单选 **Test systemd-boot**。 | `sheng-efi-probe-single` |
 | `dual` | Android/NixOS 双系统（NixOS 根分区 `linux`）。临时启动后，在 U-Boot 菜单选 **Test systemd-boot**。 | `sheng-efi-probe-dual` |
 | `generations` | CI 在 x86 NixOS VM 中用虚拟 ESP 验证 systemd-boot 世代更新、重启和回滚。 | 查看 CI 日志，无平板镜像 |
-| `install-bundle` | 全新 EFI 安装，按 `layout` 选择单、双系统。 | `sheng-efi-install-single` 或 `sheng-efi-install-dual` |
+| `install-bundle` | 全新 EFI 安装，按 `layout` 选择单、双系统；在 `with_gapps` / `without_gapps` 中勾选一个。 | `sheng-<efi|extlinux>-install-<single|dual>-denial[-gapps]` |
 
 前两项要求目标分区已有 NixOS 和准备好的 EFI 文件及条目，下载的
 `boot.img` 用于 ABL 下的 `fastboot boot` 临时测试。默认 extlinux 安装镜像由
