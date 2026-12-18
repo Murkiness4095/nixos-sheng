@@ -73,21 +73,22 @@ jobs:
             experimental-features = nix-command flakes
             extra-substituters = https://nixos-sheng.cachix.org https://nix-packages.cachix.org
             extra-trusted-public-keys = nixos-sheng.cachix.org-1:sZk2C+LKVnPSRyGGprFft8ZFXUF07Hr/XiQFOyOp+yY= nix-packages.cachix.org-1:Mx8MBa+WI8CVVfbGr2MArBvR6ZYkiuoRjmuwMR5nkAk=
+      - name: Configure image
+        id: selection
+        uses: ./.github/actions/configure-image
+        with:
+          with_gapps: ${{ inputs.with_gapps }}
+          without_gapps: ${{ inputs.without_gapps }}
+          write_settings: false
       - name: Build matching rootfs and boot images
         env:
           LAYOUT: ${{ matrix.layout }}
           IMAGE: ${{ matrix.image }}
           BOOT: ${{ matrix.boot }}
-          GAPPS: ${{ inputs.with_gapps }}
-          WITH_GAPPS: ${{ inputs.with_gapps }}
-          WITHOUT_GAPPS: ${{ inputs.without_gapps }}
+          GAPPS: ${{ steps.selection.outputs.gapps }}
           ESP_SIZE_MIB: ${{ (github.event_name == 'workflow_dispatch' && inputs.layout != 'both' && inputs.esp_size_mib) || '1024' }}
         run: |
           set -euo pipefail
-          if [[ "${{ github.event_name }}" == workflow_dispatch && "$WITH_GAPPS" == "$WITHOUT_GAPPS" ]]; then
-            echo "Select exactly one: with_gapps or without_gapps." >&2
-            exit 1
-          fi
           case "$LAYOUT" in
             single) config=sheng; root=userdata; uboot=u-boot ;;
             dual) config=sheng-dual; root=linux; uboot=u-boot-dual ;;
@@ -136,7 +137,7 @@ jobs:
           (cd bundle && sha256sum *.img *.zst flake.lock manifest.txt > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: sheng-${{ matrix.boot }}-install-${{ matrix.layout }}${{ matrix.image != 'tty' && format('-{0}{1}', matrix.image, inputs.with_gapps && '-gapps' || '') || '' }}
+          name: sheng-${{ matrix.boot }}-install-${{ matrix.layout }}${{ matrix.image != 'tty' && format('-{0}{1}', matrix.image, steps.selection.outputs.suffix) || '' }}
           path: bundle/
           if-no-files-found: error
           compression-level: 0

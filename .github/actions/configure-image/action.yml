@@ -1,0 +1,63 @@
+name: Configure image
+description: Validate the manual GApps choice and write image-settings.nix.
+
+inputs:
+  desktop_username:
+    description: Desktop login username; empty keeps the sheng default.
+    required: false
+    default: ""
+  with_gapps:
+    description: Include Google apps.
+    required: false
+    default: "false"
+  without_gapps:
+    description: Build without Google apps.
+    required: false
+    default: "true"
+  write_settings:
+    description: Write image-settings.nix for the image build.
+    required: false
+    default: "true"
+
+outputs:
+  gapps:
+    description: Whether the image includes Google apps.
+    value: ${{ steps.configure.outputs.gapps }}
+  suffix:
+    description: Artifact suffix, "-gapps" or empty.
+    value: ${{ steps.configure.outputs.suffix }}
+
+runs:
+  using: composite
+  steps:
+    - id: configure
+      shell: bash
+      env:
+        DESKTOP_USERNAME: ${{ inputs.desktop_username }}
+        WITH_GAPPS: ${{ inputs.with_gapps }}
+        WITHOUT_GAPPS: ${{ inputs.without_gapps }}
+        WRITE_SETTINGS: ${{ inputs.write_settings }}
+      run: |
+        set -euo pipefail
+        if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$WITH_GAPPS" == "$WITHOUT_GAPPS" ]]; then
+          echo "Select exactly one: with_gapps or without_gapps." >&2
+          exit 1
+        fi
+        if [[ "$WITH_GAPPS" == true ]]; then
+          gapps=true
+          suffix=-gapps
+        else
+          gapps=false
+          suffix=
+        fi
+        echo "gapps=$gapps" >> "$GITHUB_OUTPUT"
+        echo "suffix=$suffix" >> "$GITHUB_OUTPUT"
+        if [[ "$WRITE_SETTINGS" != true ]]; then
+          exit 0
+        fi
+        username=${DESKTOP_USERNAME:-sheng}
+        if [[ ! "$username" =~ ^[a-z_][a-z0-9_-]{0,30}$ || "$username" == root ]]; then
+          echo "Invalid desktop username: use 1-31 lowercase letters, digits, _ or -, starting with a letter or _. root is not allowed." >&2
+          exit 1
+        fi
+        printf '{ userName = "%s"; ttyUserName = "root"; }\n' "$username" > image-settings.nix

@@ -45,22 +45,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Configure image usernames
-        env:
-          DESKTOP_USERNAME: ${{ inputs.desktop_username || 'sheng' }}
-          WITH_GAPPS: ${{ inputs.with_gapps }}
-          WITHOUT_GAPPS: ${{ inputs.without_gapps }}
-        run: |
-          set -euo pipefail
-          if [[ "${{ github.event_name }}" == workflow_dispatch && "$WITH_GAPPS" == "$WITHOUT_GAPPS" ]]; then
-            echo "Select exactly one: with_gapps or without_gapps." >&2
-            exit 1
-          fi
-          if [[ ! "$DESKTOP_USERNAME" =~ ^[a-z_][a-z0-9_-]{0,30}$ || "$DESKTOP_USERNAME" == root ]]; then
-            echo "Invalid desktop username: use 1-31 lowercase letters, digits, _ or -, starting with a letter or _. root is not allowed." >&2
-            exit 1
-          fi
-          printf '{ userName = "%s"; ttyUserName = "root"; }\n' "$DESKTOP_USERNAME" > image-settings.nix
+      - name: Configure image
+        id: selection
+        uses: ./.github/actions/configure-image
+        with:
+          desktop_username: ${{ inputs.desktop_username }}
+          with_gapps: ${{ inputs.with_gapps }}
+          without_gapps: ${{ inputs.without_gapps }}
 
       - name: Install Nix
         uses: cachix/install-nix-action@v31
@@ -253,7 +244,7 @@ jobs:
       - name: Build and upload dual-system Denial desktop rootfs
         if: github.event_name == 'workflow_dispatch' && inputs.image == 'denial'
         env:
-          GAPPS: ${{ inputs.with_gapps }}
+          GAPPS: ${{ steps.selection.outputs.gapps }}
         run: |
           set -euo pipefail
           output=nixos-dual-denial
@@ -272,7 +263,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.image == 'denial'
         uses: actions/upload-artifact@v4
         with:
-          name: sheng-dual-denial${{ inputs.with_gapps && '-gapps' || '' }}-flashable
+          name: sheng-dual-denial${{ steps.selection.outputs.suffix }}-flashable
           if-no-files-found: error
           path: dual-denial-artifacts/
       - name: Save Nix store cache on failure
