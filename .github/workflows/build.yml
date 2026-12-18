@@ -14,10 +14,14 @@ on:
         type: choice
         default: none
         options: [none, denial]
-      gapps:
-        description: Include Google apps (GApps) in the Denial image
+      with_gapps:
+        description: "1. With GApps (带 Google 应用)"
         type: boolean
         default: false
+      without_gapps:
+        description: "2. Without GApps (不带 Google 应用)"
+        type: boolean
+        default: true
       desktop_username:
         description: "Desktop login username (initial password is sheng)"
         required: false
@@ -44,8 +48,14 @@ jobs:
       - name: Configure image usernames
         env:
           DESKTOP_USERNAME: ${{ inputs.desktop_username || 'sheng' }}
+          WITH_GAPPS: ${{ inputs.with_gapps }}
+          WITHOUT_GAPPS: ${{ inputs.without_gapps }}
         run: |
           set -euo pipefail
+          if [[ "${{ github.event_name }}" == workflow_dispatch && "$WITH_GAPPS" == "$WITHOUT_GAPPS" ]]; then
+            echo "Select exactly one: with_gapps or without_gapps." >&2
+            exit 1
+          fi
           if [[ ! "$DESKTOP_USERNAME" =~ ^[a-z_][a-z0-9_-]{0,30}$ || "$DESKTOP_USERNAME" == root ]]; then
             echo "Invalid desktop username: use 1-31 lowercase letters, digits, _ or -, starting with a letter or _. root is not allowed." >&2
             exit 1
@@ -236,7 +246,7 @@ jobs:
       - name: Build and upload Denial desktop rootfs
         if: github.event_name == 'workflow_dispatch' && inputs.image == 'denial'
         env:
-          GAPPS: ${{ inputs.gapps }}
+          GAPPS: ${{ inputs.with_gapps }}
         run: |
           set -euo pipefail
           output=nixos-denial
@@ -255,7 +265,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.image == 'denial'
         uses: actions/upload-artifact@v4
         with:
-          name: sheng-denial${{ inputs.gapps && '-gapps' || '' }}-flashable
+          name: sheng-denial${{ inputs.with_gapps && '-gapps' || '' }}-flashable
           if-no-files-found: error
           path: denial-artifacts/
       - name: Save Nix store cache on failure

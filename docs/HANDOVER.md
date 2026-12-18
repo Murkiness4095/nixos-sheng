@@ -165,9 +165,9 @@ nix-env -p /nix/var/nix/profiles/system --set "$candidate"
 | --- | --- | --- | --- |
 | `build` | `sheng-denial-flashable`（勾选 GApps 时为 `sheng-denial-gapps-flashable`） | `sheng-system-closure` | `sheng`、`u-boot`、配置 `sheng` |
 | `build-dual` | `sheng-dual-denial-flashable`（勾选 GApps 时为 `sheng-dual-denial-gapps-flashable`） | `sheng-dual-system-closure` | `sheng-dual`、`u-boot-dual`、配置 `sheng-dual` |
-自动运行导出更新闭包。需要安装镜像时，在对应工作流的 **Run workflow** 中选择 `image=denial`，需要 Google 应用时勾选 `gapps`，只构建并上传所选镜像。默认 `none`。
+自动运行导出更新闭包。需要安装镜像时，在对应工作流的 **Run workflow** 中选择 `image=denial`，再在 `with_gapps` / `without_gapps` 中勾选一个，只构建并上传所选镜像。默认 `none`。
 
-`build` 和 `build-dual` 工作流都额外导出各自的 Denial 桌面镜像（含 Droidloom，勾选 `gapps` 时另含 Google 应用）；
+`build` 和 `build-dual` 工作流都额外导出各自的 Denial 桌面镜像（含 Droidloom，选 `with_gapps` 时另含 Google 应用）；
 它们复用同一 U-Boot，仅替换 rootfs，桌面支持目前仅完成配置求值，尚未做实机桌面验收。
 Denial 镜像默认使用移动端 shell（`DENIAL_SHELL_PROFILE=mobile`）。
 
@@ -269,7 +269,7 @@ CI 内五项配置检查均通过（四种桌面及 CLI 账户保持不变），
 仍为 nixos。该后续修改的 CI 证据需单独记录，不与上述已完成构建混同。
 
 2026-12-19 起桌面镜像默认用户名和初始密码改为 `sheng`；GApps 由工作流的
-`gapps` 勾选框选择，镜像下拉只保留 `denial`。
+`with_gapps` / `without_gapps` 勾选框选择，镜像下拉只保留 `denial`。
 
 
 ## 2026-11-09：维护主线转向个人 Niri

@@ -485,7 +485,8 @@ not on the bus. sheng's firmware stack already provides that service, so no
 private sensor bridge is installed.
 
 Denial images include Droidloom, which runs Android apps in Wayland windows.
-Tick `gapps` in the workflow (or set `programs.droidloom.gapps = true`) to add
+Tick `with_gapps` (and untick `without_gapps`) in the workflow, or set
+`programs.droidloom.gapps = true`, to add
 Play Store, Play services and Google Services Framework, which must be present
 before Android first starts.
 Droidloom uses the upstream aarch64 prebuilt packages pinned in
