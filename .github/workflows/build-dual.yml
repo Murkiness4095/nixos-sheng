@@ -13,7 +13,7 @@ on:
         description: Build one install image, or only export update closures
         type: choice
         default: none
-        options: [none, tty, kde, gnome, denial]
+        options: [none, tty, denial, denial-gapps]
       tty_username:
         description: TTY autologin username for TTY install images
         default: root
@@ -273,41 +273,6 @@ jobs:
       - name: Verify desktop image accounts and audio defaults
         run: nix eval --json --impure --expr 'import ./tests/desktop-images.nix { flake = builtins.getFlake ("git+file://" + toString ./.); }'
 
-      - name: Build and upload dual-system KDE desktop rootfs
-        if: github.event_name == 'workflow_dispatch' && inputs.image == 'kde'
-        run: |
-          set -euo pipefail
-          nix build -L .#nixos-dual-kde -o result-dual-kde
-          img=result-dual-kde/sheng-rootfs.sparse.img
-          test -f "$img"
-          mkdir -p dual-kde-artifacts
-          cp result-uboot/boot.img dual-kde-artifacts/sheng-boot-dual.img
-          nix shell nixpkgs#zstd -c zstd -T0 --long=27 -3 -f "$img" -o dual-kde-artifacts/sheng-rootfs-dual-kde.sparse.img.zst
-      - name: Upload dual-system KDE desktop flashable
-        if: github.event_name == 'workflow_dispatch' && inputs.image == 'kde'
-        uses: actions/upload-artifact@v4
-        with:
-          name: sheng-dual-kde-flashable
-          if-no-files-found: error
-          path: dual-kde-artifacts/
-
-      - name: Build and upload dual-system GNOME desktop rootfs
-        if: github.event_name == 'workflow_dispatch' && inputs.image == 'gnome'
-        run: |
-          set -euo pipefail
-          nix build -L .#nixos-dual-gnome -o result-dual-gnome
-          img=result-dual-gnome/sheng-rootfs.sparse.img
-          test -f "$img"
-          mkdir -p dual-gnome-artifacts
-          cp result-uboot/boot.img dual-gnome-artifacts/sheng-boot-dual.img
-          nix shell nixpkgs#zstd -c zstd -T0 --long=27 -3 -f "$img" -o dual-gnome-artifacts/sheng-rootfs-dual-gnome.sparse.img.zst
-      - name: Upload dual-system GNOME desktop flashable
-        if: github.event_name == 'workflow_dispatch' && inputs.image == 'gnome'
-        uses: actions/upload-artifact@v4
-        with:
-          name: sheng-dual-gnome-flashable
-          if-no-files-found: error
-          path: dual-gnome-artifacts/
       - name: Build and upload dual-system Denial desktop rootfs
         if: github.event_name == 'workflow_dispatch' && inputs.image == 'denial'
         run: |
@@ -325,6 +290,23 @@ jobs:
           name: sheng-dual-denial-flashable
           if-no-files-found: error
           path: dual-denial-artifacts/
+      - name: Build and upload dual-system Denial desktop rootfs with Google apps
+        if: github.event_name == 'workflow_dispatch' && inputs.image == 'denial-gapps'
+        run: |
+          set -euo pipefail
+          nix build -L .#nixos-dual-denial-gapps -o result-dual-denial-gapps
+          img=result-dual-denial-gapps/sheng-rootfs.sparse.img
+          test -f "$img"
+          mkdir -p dual-denial-gapps-artifacts
+          cp result-uboot/boot.img dual-denial-gapps-artifacts/sheng-boot-dual.img
+          nix shell nixpkgs#zstd -c zstd -T0 --long=27 -3 -f "$img" -o dual-denial-gapps-artifacts/sheng-rootfs-dual-denial-gapps.sparse.img.zst
+      - name: Upload dual-system Denial desktop flashable with Google apps
+        if: github.event_name == 'workflow_dispatch' && inputs.image == 'denial-gapps'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sheng-dual-denial-gapps-flashable
+          if-no-files-found: error
+          path: dual-denial-gapps-artifacts/
       - name: Save Nix store cache on failure
         if: failure()
         uses: nix-community/cache-nix-action/save@v7

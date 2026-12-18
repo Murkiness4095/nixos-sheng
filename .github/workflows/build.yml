@@ -13,7 +13,7 @@ on:
         description: Build one install image, or only export update closures
         type: choice
         default: none
-        options: [none, tty, kde, gnome, denial]
+        options: [none, tty, denial, denial-gapps]
       tty_username:
         description: TTY autologin username for TTY install images
         default: root
@@ -266,41 +266,6 @@ jobs:
       - name: Verify desktop image accounts and audio defaults
         run: nix eval --json --impure --expr 'import ./tests/desktop-images.nix { flake = builtins.getFlake ("git+file://" + toString ./.); }'
 
-      - name: Build and upload KDE desktop rootfs
-        if: github.event_name == 'workflow_dispatch' && inputs.image == 'kde'
-        run: |
-          set -euo pipefail
-          nix build -L .#nixos-kde -o result-kde
-          img=result-kde/sheng-rootfs.sparse.img
-          test -f "$img"
-          mkdir -p kde-artifacts
-          cp result-uboot/boot.img kde-artifacts/sheng-boot.img
-          nix shell nixpkgs#zstd -c zstd -T0 --long=27 -3 -f "$img" -o kde-artifacts/sheng-rootfs-kde.sparse.img.zst
-      - name: Upload KDE desktop flashable
-        if: github.event_name == 'workflow_dispatch' && inputs.image == 'kde'
-        uses: actions/upload-artifact@v4
-        with:
-          name: sheng-kde-flashable
-          if-no-files-found: error
-          path: kde-artifacts/
-
-      - name: Build and upload GNOME desktop rootfs
-        if: github.event_name == 'workflow_dispatch' && inputs.image == 'gnome'
-        run: |
-          set -euo pipefail
-          nix build -L .#nixos-gnome -o result-gnome
-          img=result-gnome/sheng-rootfs.sparse.img
-          test -f "$img"
-          mkdir -p gnome-artifacts
-          cp result-uboot/boot.img gnome-artifacts/sheng-boot.img
-          nix shell nixpkgs#zstd -c zstd -T0 --long=27 -3 -f "$img" -o gnome-artifacts/sheng-rootfs-gnome.sparse.img.zst
-      - name: Upload GNOME desktop flashable
-        if: github.event_name == 'workflow_dispatch' && inputs.image == 'gnome'
-        uses: actions/upload-artifact@v4
-        with:
-          name: sheng-gnome-flashable
-          if-no-files-found: error
-          path: gnome-artifacts/
       - name: Build and upload Denial desktop rootfs
         if: github.event_name == 'workflow_dispatch' && inputs.image == 'denial'
         run: |
@@ -318,6 +283,23 @@ jobs:
           name: sheng-denial-flashable
           if-no-files-found: error
           path: denial-artifacts/
+      - name: Build and upload Denial desktop rootfs with Google apps
+        if: github.event_name == 'workflow_dispatch' && inputs.image == 'denial-gapps'
+        run: |
+          set -euo pipefail
+          nix build -L .#nixos-denial-gapps -o result-denial-gapps
+          img=result-denial-gapps/sheng-rootfs.sparse.img
+          test -f "$img"
+          mkdir -p denial-gapps-artifacts
+          cp result-uboot/boot.img denial-gapps-artifacts/sheng-boot.img
+          nix shell nixpkgs#zstd -c zstd -T0 --long=27 -3 -f "$img" -o denial-gapps-artifacts/sheng-rootfs-denial-gapps.sparse.img.zst
+      - name: Upload Denial desktop flashable with Google apps
+        if: github.event_name == 'workflow_dispatch' && inputs.image == 'denial-gapps'
+        uses: actions/upload-artifact@v4
+        with:
+          name: sheng-denial-gapps-flashable
+          if-no-files-found: error
+          path: denial-gapps-artifacts/
       - name: Save Nix store cache on failure
         if: failure()
         uses: nix-community/cache-nix-action/save@v7
