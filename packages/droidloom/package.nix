@@ -55,11 +55,11 @@ stdenv.mkDerivation {
     libgcc
     libxkbcommon
     pipewire
+    wayland
   ];
   # Opened while running.
   runtimeDependencies = [
     vulkan-loader
-    wayland
   ];
   dontUnpack = true;
   # Android's programs are finished and are not for this system.
