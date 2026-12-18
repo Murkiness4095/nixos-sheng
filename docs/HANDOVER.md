@@ -270,6 +270,8 @@ CI 内五项配置检查均通过（四种桌面及 CLI 账户保持不变），
 
 2026-12-19 起桌面镜像默认用户名和初始密码改为 `sheng`；GApps 由工作流的
 `with_gapps` / `without_gapps` 勾选框选择，镜像下拉只保留 `denial`。
+Droidloom 由 `nixosModules.droidloom` 单独导出，Denial 镜像默认启用；
+GApps 必须在 Android 首次启动前就位，已有数据需先移走再切换。
 
 
 ## 2026-11-09：维护主线转向个人 Niri

@@ -73,28 +73,59 @@
       };
       ttyUser = (import ./image-settings.nix).ttyUserName or "root";
 
-      efiInstall = base: name: extraModules: base.extendModules {
-        modules = [
-          ./modules/efi-install-image.nix
-          ({ lib, ... }: { networking.hostName = lib.mkForce name; })
-        ] ++ extraModules;
-      };
-      denialModules = [
+      efiInstall =
+        base: name: extraModules:
+        base.extendModules {
+          modules = [
+            ./modules/efi-install-image.nix
+            ({ lib, ... }: { networking.hostName = lib.mkForce name; })
+          ]
+          ++ extraModules;
+        };
+      # GApps is the only difference between Denial image variants.
+      denialModules = gapps: [
         ./modules/desktop-image.nix
         self.nixosModules.denial
-        ./packages/droidloom/module.nix
+        self.nixosModules.droidloom
         {
           programs.denial.enable = true;
-          programs.droidloom.enable = true;
+          programs.droidloom = {
+            enable = true;
+            inherit gapps;
+          };
         }
       ];
+
+      mkDenialSystem =
+        {
+          hostName,
+          partlabel ? "userdata",
+          gapps ? false,
+        }:
+        self.lib.shengSystem {
+          inherit nixpkgs;
+          modules = [
+            {
+              networking.hostName = hostName;
+              sheng.rootfs.partlabel = partlabel;
+            }
+          ]
+          ++ denialModules gapps;
+        };
 
       efiGenerationsOverlays = [ (import ./modules/systemd-boot-mixed-generations.nix) ];
       efiGenerationsModule = { lib, pkgs, ... }: {
         # The kernel already has CONFIG_EFI_STUB=y. Advertise it to systemd-boot.
-        boot.kernelPackages = lib.mkForce (pkgs.linuxPackagesFor (pkgs.shengKernel // {
-          features = (pkgs.shengKernel.features or { }) // { efiBootStub = true; };
-        }));
+        boot.kernelPackages = lib.mkForce (
+          pkgs.linuxPackagesFor (
+            pkgs.shengKernel
+            // {
+              features = (pkgs.shengKernel.features or { }) // {
+                efiBootStub = true;
+              };
+            }
+          )
+        );
         boot.loader.systemd-boot.enable = true;
         boot.initrd.enable = true;
         boot.loader.systemd-boot.installDeviceTree = true;
@@ -103,20 +134,66 @@
         fileSystems."/efi" = {
           device = "/dev/disk/by-partlabel/sheng-esp";
           fsType = "vfat";
-          options = [ "umask=0077" "nofail" ];
+          options = [
+            "umask=0077"
+            "nofail"
+          ];
         };
-        assertions = [ {
-          assertion = pkgs.shengKernel.config.isYes "EFI_STUB";
-          message = "The sheng EFI test kernel must enable CONFIG_EFI_STUB.";
-        } ];
+        assertions = [
+          {
+            assertion = pkgs.shengKernel.config.isYes "EFI_STUB";
+            message = "The sheng EFI test kernel must enable CONFIG_EFI_STUB.";
+          }
+        ];
       };
       shengEfiDenial = self.lib.shengSystem {
         inherit nixpkgs;
         overlays = efiGenerationsOverlays;
         modules = [ efiGenerationsModule ];
       };
-      shengDualEfiDenial = shengEfiDenial.extendModules {
-        modules = [ { sheng.rootfs.partlabel = "linux"; } ];
+
+      # EFI install images extend the matching EFI generation system.
+      mkDenialEfiInstall =
+        {
+          name,
+          partlabel ? "userdata",
+          gapps ? false,
+        }:
+        efiInstall shengEfiDenial name (denialModules gapps ++ [ { sheng.rootfs.partlabel = partlabel; } ]);
+
+      # Keys are suffixes: nixosConfigurations gain a sheng- prefix and the
+      # image packages a nixos- prefix.
+      denialImages = {
+        denial = mkDenialSystem { hostName = "sheng-denial"; };
+        dual-denial = mkDenialSystem {
+          hostName = "sheng-dual-denial";
+          partlabel = "linux";
+        };
+        denial-gapps = mkDenialSystem {
+          hostName = "sheng-denial-gapps";
+          gapps = true;
+        };
+        dual-denial-gapps = mkDenialSystem {
+          hostName = "sheng-dual-denial-gapps";
+          partlabel = "linux";
+          gapps = true;
+        };
+      };
+      denialEfiInstalls = {
+        efi-install-denial = mkDenialEfiInstall { name = "sheng-efi-install-denial"; };
+        dual-efi-install-denial = mkDenialEfiInstall {
+          name = "sheng-dual-efi-install-denial";
+          partlabel = "linux";
+        };
+        efi-install-denial-gapps = mkDenialEfiInstall {
+          name = "sheng-efi-install-denial-gapps";
+          gapps = true;
+        };
+        dual-efi-install-denial-gapps = mkDenialEfiInstall {
+          name = "sheng-dual-efi-install-denial-gapps";
+          partlabel = "linux";
+          gapps = true;
+        };
       };
 
       sheng = self.lib.shengSystem {
@@ -136,39 +213,6 @@
           }
         ];
       };
-      shengDenial = self.lib.shengSystem {
-        inherit nixpkgs;
-        modules = [ { networking.hostName = "sheng-denial"; } ] ++ denialModules;
-      };
-
-      shengDualDenial = self.lib.shengSystem {
-        inherit nixpkgs;
-        modules = [
-          {
-            sheng.rootfs.partlabel = "linux";
-            networking.hostName = "sheng-dual-denial";
-          }
-        ] ++ denialModules;
-      };
-
-      shengDenialGapps = shengDenial.extendModules {
-        modules = [
-          ({ lib, ... }: {
-            networking.hostName = lib.mkForce "sheng-denial-gapps";
-            programs.droidloom.gapps = true;
-          })
-        ];
-      };
-
-      shengDualDenialGapps = shengDualDenial.extendModules {
-        modules = [
-          ({ lib, ... }: {
-            networking.hostName = lib.mkForce "sheng-dual-denial-gapps";
-            programs.droidloom.gapps = true;
-          })
-        ];
-      };
-
       mkScripts =
         hostPkgs:
         let
@@ -257,6 +301,7 @@
       nixosModules = {
         default = ./modules;
         firmware = ./modules/firmware.nix;
+        droidloom = ./packages/droidloom/module.nix;
         denial = {
           imports = [
             (denial-src + "/nix/module.nix")
@@ -273,55 +318,63 @@
 
       overlays.default = import ./overlay.nix;
 
-      nixosConfigurations.sheng = sheng;
-      nixosConfigurations.sheng-efi-generations = self.lib.shengSystem {
-        overlays = efiGenerationsOverlays;
-        inherit nixpkgs;
-        modules = [ efiGenerationsModule ];
-      };
-      nixosConfigurations.sheng-dual-efi-generations = self.nixosConfigurations.sheng-efi-generations.extendModules {
-        modules = [ {
-          sheng.rootfs.partlabel = "linux";
-          networking.hostName = "sheng-dual";
-        } ];
-      };
-      nixosConfigurations.sheng-efi-tmpfs = self.nixosConfigurations.sheng-efi-generations.extendModules {
-        modules = [ { sheng.rootfs.tmpfsRoot.enable = true; } ];
-      };
-      nixosConfigurations.sheng-dual-efi-tmpfs = self.nixosConfigurations.sheng-dual-efi-generations.extendModules {
-        modules = [ { sheng.rootfs.tmpfsRoot.enable = true; } ];
-      };
-      nixosConfigurations.sheng-efi-install = efiInstall self.nixosConfigurations.sheng-efi-generations "sheng-efi-install" [ (ttyAccount ttyUser) ];
-      nixosConfigurations.sheng-dual-efi-install = efiInstall self.nixosConfigurations.sheng-dual-efi-generations "sheng-dual-efi-install" [ (ttyAccount ttyUser) ];
-      nixosConfigurations.sheng-efi-install-denial = efiInstall shengEfiDenial "sheng-efi-install-denial" denialModules;
-      nixosConfigurations.sheng-dual-efi-install-denial = efiInstall shengDualEfiDenial "sheng-dual-efi-install-denial" denialModules;
-      nixosConfigurations.sheng-efi-install-denial-gapps = efiInstall shengEfiDenial "sheng-efi-install-denial-gapps" (denialModules ++ [ { programs.droidloom.gapps = true; } ]);
-      nixosConfigurations.sheng-dual-efi-install-denial-gapps = efiInstall shengDualEfiDenial "sheng-dual-efi-install-denial-gapps" (denialModules ++ [ { programs.droidloom.gapps = true; } ]);
-      nixosConfigurations.sheng-efi-tty = self.lib.shengSystem {
-        inherit nixpkgs;
-        modules = [ (ttyAccount "nixos") ];
-      };
-      nixosConfigurations.sheng-dual = shengDual;
-      nixosConfigurations.sheng-denial = shengDenial;
-      nixosConfigurations.sheng-dual-denial = shengDualDenial;
-      nixosConfigurations.sheng-denial-gapps = shengDenialGapps;
-      nixosConfigurations.sheng-dual-denial-gapps = shengDualDenialGapps;
-      # Opt-in stage-1 validation target. The normal image outputs retain
-      # their known-good direct ext4 boot until hardware validation completes.
-      nixosConfigurations.sheng-dual-initrd = self.lib.shengSystem {
-        inherit nixpkgs;
-        modules = [
-          {
-            sheng.rootfs.partlabel = "linux";
-            networking.hostName = "sheng-dual";
-            boot.initrd.enable = true;
-          }
+      nixosConfigurations = {
+        sheng = sheng;
+        sheng-efi-generations = self.lib.shengSystem {
+          overlays = efiGenerationsOverlays;
+          inherit nixpkgs;
+          modules = [ efiGenerationsModule ];
+        };
+        sheng-dual-efi-generations = self.nixosConfigurations.sheng-efi-generations.extendModules {
+          modules = [
+            {
+              sheng.rootfs.partlabel = "linux";
+              networking.hostName = "sheng-dual";
+            }
+          ];
+        };
+        sheng-efi-tmpfs = self.nixosConfigurations.sheng-efi-generations.extendModules {
+          modules = [ { sheng.rootfs.tmpfsRoot.enable = true; } ];
+        };
+        sheng-dual-efi-tmpfs = self.nixosConfigurations.sheng-dual-efi-generations.extendModules {
+          modules = [ { sheng.rootfs.tmpfsRoot.enable = true; } ];
+        };
+        sheng-efi-install = efiInstall self.nixosConfigurations.sheng-efi-generations "sheng-efi-install" [
+          (ttyAccount ttyUser)
         ];
-      };
+        sheng-dual-efi-install =
+          efiInstall self.nixosConfigurations.sheng-dual-efi-generations "sheng-dual-efi-install"
+            [ (ttyAccount ttyUser) ];
+        sheng-efi-tty = self.lib.shengSystem {
+          inherit nixpkgs;
+          modules = [ (ttyAccount "nixos") ];
+        };
+        sheng-dual = shengDual;
+        # Opt-in stage-1 validation target. The normal image outputs retain
+        # their known-good direct ext4 boot until hardware validation completes.
+        sheng-dual-initrd = self.lib.shengSystem {
+          inherit nixpkgs;
+          modules = [
+            {
+              sheng.rootfs.partlabel = "linux";
+              networking.hostName = "sheng-dual";
+              boot.initrd.enable = true;
+            }
+          ];
+        };
+      }
+      // nixpkgs.lib.mapAttrs' (name: system: nixpkgs.lib.nameValuePair "sheng-${name}" system) (
+        denialImages // denialEfiInstalls
+      );
 
-      checks = forHosts (hostPkgs: nixpkgs.lib.optionalAttrs hostPkgs.stdenv.hostPlatform.isLinux {
-        systemd-boot-generations = hostPkgs.testers.runNixOSTest (import ./tests/systemd-boot-generations.nix);
-      });
+      checks = forHosts (
+        hostPkgs:
+        nixpkgs.lib.optionalAttrs hostPkgs.stdenv.hostPlatform.isLinux {
+          systemd-boot-generations = hostPkgs.testers.runNixOSTest (
+            import ./tests/systemd-boot-generations.nix
+          );
+        }
+      );
 
       packages = forHosts (
         hostPkgs:
@@ -332,10 +385,6 @@
 
             nixos = sheng.config.system.build.shengImage;
             nixos-dual = shengDual.config.system.build.shengImage;
-            nixos-denial = shengDenial.config.system.build.shengImage;
-            nixos-dual-denial = shengDualDenial.config.system.build.shengImage;
-            nixos-denial-gapps = shengDenialGapps.config.system.build.shengImage;
-            nixos-dual-denial-gapps = shengDualDenialGapps.config.system.build.shengImage;
 
             u-boot = pkgs.callPackage ./packages/u-boot {
               src = u-boot-src;
@@ -379,6 +428,9 @@
             };
             mdss-test-module = pkgs.callPackage ./packages/kernel/mdss-test-module { };
           }
+          // nixpkgs.lib.mapAttrs' (
+            name: system: nixpkgs.lib.nameValuePair "nixos-${name}" system.config.system.build.shengImage
+          ) denialImages
           // pkgs.shengPackages
         )
       );

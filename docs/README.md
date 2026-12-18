@@ -486,9 +486,12 @@ private sensor bridge is installed.
 
 Denial images include Droidloom, which runs Android apps in Wayland windows.
 Tick `with_gapps` (and untick `without_gapps`) in the workflow, or set
-`programs.droidloom.gapps = true`, to add
-Play Store, Play services and Google Services Framework, which must be present
-before Android first starts.
+`programs.droidloom.gapps = true`, to add Play Store, Play services and Google
+Services Framework. Google apps must be present before Android first starts;
+if Android already has data, stop it and move
+`/var/lib/droidloom/users/$(id -u)/data` aside before switching, or it keeps
+the old image. Droidloom is also exported as `nixosModules.droidloom` for
+existing installations, enabled with `programs.droidloom.enable = true`.
 Droidloom uses the upstream aarch64 prebuilt packages pinned in
 `packages/droidloom/release.json`.
 
