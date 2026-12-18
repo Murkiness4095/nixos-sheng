@@ -21,13 +21,12 @@
     };
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
 
-    # Denial packages and its NixOS module, shared with the owner's package
-    # repository. This is the tip of its updates/denial branch, which carries
-    # Denial 0.7.3 until it lands on main. Follows our nixpkgs so its
-    # dependencies use one revision.
-    nix-packages = {
-      url = "github:Murkiness4095/nix-packages/edb0f604fc42e3f5a129f410a86432af0796aa70";
-      inputs.nixpkgs.follows = "nixpkgs";
+    # Denial's own tree: its NixOS module, compositor sources and packaging
+    # helpers. The tablet pulls the release Flutter bundles from GitHub; see
+    # packages/denial/default.nix.
+    denial-src = {
+      url = "github:denialwm/denial/v0.7.4";
+      flake = false;
     };
 
     # Not a flake; buildUBoot just needs the tree. Override to iterate
@@ -45,7 +44,7 @@
       u-boot-src,
       u-boot-efi-src,
       u-boot-efi-internal-src,
-      nix-packages,
+      denial-src,
     }:
     let
       # Building for this on anything else needs a remote builder.
@@ -283,12 +282,17 @@
       nixosModules = {
         default = ./modules;
         firmware = ./modules/firmware.nix;
-        denial = { pkgs, ... }: {
+        denial = {
           imports = [
-            nix-packages.nixosModules.denial
+            (denial-src + "/nix/module.nix")
+            ./modules/denial.nix
             ./modules/desktop-denial.nix
           ];
-          programs.denial.package = nix-packages.packages.${pkgs.stdenv.hostPlatform.system}.denial;
+          nixpkgs.overlays = [
+            (final: prev: {
+              denial = prev.callPackage ./packages/denial { src = denial-src; };
+            })
+          ];
         };
       };
 

@@ -56,15 +56,13 @@ in
       c.services.greetd.settings.initial_session.command
       == "${c.programs.denial.package}/bin/denial-session --start-locked";
     assert c.services.greetd.settings.initial_session.user == (import ../image-settings.nix).userName;
-    # Denial reads orientation from org.steinerd; the bridge republishes
-    # iio-sensor-proxy under that name.
-    assert builtins.elem "multi-user.target" c.systemd.services.steinerd-bridge.wantedBy;
-    assert builtins.elem "iio-sensor-proxy.service" c.systemd.services.steinerd-bridge.wants;
-    assert c.systemd.services.steinerd-bridge.serviceConfig.Restart == "on-failure";
+    # Denial 0.7.4 reads orientation from iio-sensor-proxy when steinerd is
+    # absent. sheng must use that native fallback, not a private shim.
+    assert builtins.compareVersions c.programs.denial.package.version "0.7.4" >= 0;
+    assert !(c.systemd.services ? steinerd-bridge);
     assert
-      builtins.match ".*/bin/steinerd-bridge" c.systemd.services.steinerd-bridge.serviceConfig.ExecStart
-      != null;
-    assert builtins.any (package: (package.name or "") == "org.steinerd.conf") c.services.dbus.packages;
+      !(builtins.any (package: (package.name or "") == "org.steinerd.conf") c.services.dbus.packages);
+    assert builtins.elem "multi-user.target" c.systemd.services.iio-sensor-proxy.wantedBy;
     true;
   customUser =
     let
