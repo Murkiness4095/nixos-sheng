@@ -140,6 +140,8 @@ let
 
       perl -pi -e 's/#define GS_CONSOLE_BUF_SIZE\s+8192/#define GS_CONSOLE_BUF_SIZE (1024 * 1024)/' drivers/usb/gadget/function/u_serial.c
 
+      patch -p1 < ${./patches/xiaomi-charge-limit.patch}
+
       grep -q '1024 \* 1024' drivers/usb/gadget/function/u_serial.c
     '';
     installPhase = "cp -r . $out";

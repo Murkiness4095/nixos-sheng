@@ -1,0 +1,40 @@
+From a9557d1162980ad1f8ef777f4d213223cad8066c Mon Sep 17 00:00:00 2001
+From: Murkiness <Murkiness4095@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 01:25:06 +0800
+Subject: [PATCH] battery: raise the end threshold before a higher start
+ threshold
+
+---
+ src/linux/up-device-supply-battery.c | 16 ++++++++++++++--
+ 1 file changed, 14 insertions(+), 2 deletions(-)
+
+diff --git a/src/linux/up-device-supply-battery.c b/src/linux/up-device-supply-battery.c
+index 9cfbb22..ff7a6b6 100644
+--- a/src/linux/up-device-supply-battery.c
++++ b/src/linux/up-device-supply-battery.c
+@@ -726,8 +726,20 @@ up_device_supply_battery_set_battery_charge_thresholds(UpDevice *device, guint s
+ 
+ 	start_write = (UpChargeThresholdWrite) { "start", start_filename, start };
+ 	end_write = (UpChargeThresholdWrite) { "end", end_filename, end };
+-	writes = g_list_append (writes, &start_write);
+-	writes = g_list_append (writes, &end_write);
++
++	cur_start = g_udev_device_get_sysfs_attr_as_int_uncached (native, "charge_control_start_threshold");
++	cur_end = g_udev_device_get_sysfs_attr_as_int_uncached (native, "charge_control_end_threshold");
++
++	/* Raising the start threshold above the current end threshold needs
++	 * the end threshold written first, or the start write is rejected. */
++	if (start != G_MAXUINT && end != G_MAXUINT &&
++	    start < end && start >= cur_end) {
++		writes = g_list_append (writes, &end_write);
++		writes = g_list_append (writes, &start_write);
++	} else {
++		writes = g_list_append (writes, &start_write);
++		writes = g_list_append (writes, &end_write);
++	}
+ 
+ 	lp = writes;
+ 	while (lp != NULL) {
+-- 
+2.56.1
+
