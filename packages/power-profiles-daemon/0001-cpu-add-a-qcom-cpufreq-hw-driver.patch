@@ -1,0 +1,243 @@
+From a091d237bfb156923350ca1b4f5be1a970d6dff0 Mon Sep 17 00:00:00 2001
+From: Murkiness <Murkiness4095@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 01:07:10 +0800
+Subject: [PATCH] cpu: add a qcom-cpufreq-hw driver
+
+---
+ src/meson.build                   |   1 +
+ src/power-profiles-daemon.c       |   2 +
+ src/ppd-driver-qualcomm-cpufreq.c | 168 ++++++++++++++++++++++++++++++
+ src/ppd-driver-qualcomm-cpufreq.h |  14 +++
+ 4 files changed, 185 insertions(+)
+ create mode 100644 src/ppd-driver-qualcomm-cpufreq.c
+ create mode 100644 src/ppd-driver-qualcomm-cpufreq.h
+
+diff --git a/src/meson.build b/src/meson.build
+index 0056466..45a6dd3 100644
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -93,6 +93,7 @@ sources += [
+   'ppd-action-amdgpu-dpm.c',
+   'ppd-driver-intel-pstate.c',
+   'ppd-driver-amd-pstate.c',
++  'ppd-driver-qualcomm-cpufreq.c',
+   'ppd-driver-platform-profile.c',
+   'ppd-driver-placeholder.c',
+   'ppd-driver-fake.c',
+diff --git a/src/power-profiles-daemon.c b/src/power-profiles-daemon.c
+index 01aac72..6e10d5a 100644
+--- a/src/power-profiles-daemon.c
++++ b/src/power-profiles-daemon.c
+@@ -143,6 +143,7 @@ static void upower_battery_set_power_changed_reason (PpdApp *, PpdPowerChangedRe
+ #include "ppd-driver-platform-profile.h"
+ #include "ppd-driver-intel-pstate.h"
+ #include "ppd-driver-amd-pstate.h"
++#include "ppd-driver-qualcomm-cpufreq.h"
+ #include "ppd-driver-fake.h"
+ 
+ typedef GType (*GTypeGetFunc) (void);
+@@ -153,6 +154,7 @@ static GTypeGetFunc objects[] = {
+   ppd_driver_platform_profile_get_type,
+   ppd_driver_intel_pstate_get_type,
+   ppd_driver_amd_pstate_get_type,
++  ppd_driver_qualcomm_cpufreq_get_type,
+ 
+   /* Generic profile driver */
+   ppd_driver_placeholder_get_type,
+diff --git a/src/ppd-driver-qualcomm-cpufreq.c b/src/ppd-driver-qualcomm-cpufreq.c
+new file mode 100644
+index 0000000..ba2fbaf
+--- /dev/null
++++ b/src/ppd-driver-qualcomm-cpufreq.c
+@@ -0,0 +1,168 @@
++/*
++ * Qualcomm CPU driver for qcom-cpufreq-hw.
++ *
++ * qcom-cpufreq-hw has no energy performance preference or platform
++ * profile, so the profiles map to the scaling governor of every policy.
++ *
++ * This program is free software; you can redistribute it and/or modify it
++ * under the terms of the GNU General Public License version 3 as published by
++ * the Free Software Foundation.
++ */
++
++#define G_LOG_DOMAIN "CpuDriver"
++
++#include "ppd-utils.h"
++#include "ppd-driver-qualcomm-cpufreq.h"
++
++#define CPUFREQ_POLICY_DIR "/sys/devices/system/cpu/cpufreq/"
++#define QUALCOMM_SCALING_DRIVER "qcom-cpufreq-hw"
++
++struct _PpdDriverQualcommCpufreq
++{
++  PpdDriverCpu  parent_instance;
++
++  PpdProfile activated_profile;
++  GPtrArray *governor_paths; /* Array of paths */
++};
++
++G_DEFINE_TYPE (PpdDriverQualcommCpufreq, ppd_driver_qualcomm_cpufreq, PPD_TYPE_DRIVER_CPU)
++
++static GObject*
++ppd_driver_qualcomm_cpufreq_constructor (GType                  type,
++                                        guint                  n_construct_params,
++                                        GObjectConstructParam *construct_params)
++{
++  GObject *object;
++
++  object = G_OBJECT_CLASS (ppd_driver_qualcomm_cpufreq_parent_class)->constructor (type,
++                                                                                  n_construct_params,
++                                                                                  construct_params);
++  g_object_set (object,
++                "driver-name", "qualcomm_cpufreq",
++                "profiles", PPD_PROFILE_PERFORMANCE | PPD_PROFILE_BALANCED | PPD_PROFILE_POWER_SAVER,
++                NULL);
++
++  return object;
++}
++
++static PpdProbeResult
++ppd_driver_qualcomm_cpufreq_probe (PpdDriver *driver)
++{
++  PpdDriverQualcommCpufreq *self = PPD_DRIVER_QUALCOMM_CPUFREQ (driver);
++  g_autoptr(GDir) dir = NULL;
++  g_autofree char *policy_dir = NULL;
++  const char *dirname;
++
++  policy_dir = ppd_utils_get_sysfs_path (CPUFREQ_POLICY_DIR);
++  dir = g_dir_open (policy_dir, 0, NULL);
++  if (!dir) {
++    g_debug ("Could not open %s", CPUFREQ_POLICY_DIR);
++    return PPD_PROBE_RESULT_FAIL;
++  }
++
++  while ((dirname = g_dir_read_name (dir)) != NULL) {
++    g_autofree char *driver_path = NULL;
++    g_autofree char *governor_path = NULL;
++    g_autofree char *available_path = NULL;
++    g_autofree char *scaling_driver = NULL;
++    g_autofree char *available_governors = NULL;
++
++    driver_path = g_build_filename (policy_dir, dirname, "scaling_driver", NULL);
++    if (!g_file_get_contents (driver_path, &scaling_driver, NULL, NULL))
++      continue;
++    if (g_strcmp0 (g_strchomp (scaling_driver), QUALCOMM_SCALING_DRIVER) != 0)
++      continue;
++
++    governor_path = g_build_filename (policy_dir, dirname, "scaling_governor", NULL);
++    available_path = g_build_filename (policy_dir, dirname, "scaling_available_governors", NULL);
++    if (!g_file_get_contents (available_path, &available_governors, NULL, NULL))
++      continue;
++    if (strstr (available_governors, "schedutil") == NULL ||
++        strstr (available_governors, "performance") == NULL ||
++        strstr (available_governors, "powersave") == NULL)
++      continue;
++
++    if (!self->governor_paths)
++      self->governor_paths = g_ptr_array_new_with_free_func (g_free);
++
++    g_ptr_array_add (self->governor_paths, g_steal_pointer (&governor_path));
++  }
++
++  if (!self->governor_paths || self->governor_paths->len == 0) {
++    g_debug ("No %s policies found", QUALCOMM_SCALING_DRIVER);
++    return PPD_PROBE_RESULT_FAIL;
++  }
++
++  g_debug ("Found %u %s policies", self->governor_paths->len, QUALCOMM_SCALING_DRIVER);
++  return PPD_PROBE_RESULT_SUCCESS;
++}
++
++static const char *
++profile_to_governor (PpdProfile profile)
++{
++  switch (profile) {
++  case PPD_PROFILE_POWER_SAVER:
++    return "powersave";
++  case PPD_PROFILE_BALANCED:
++    return "schedutil";
++  case PPD_PROFILE_PERFORMANCE:
++    return "performance";
++  default:
++    return NULL;
++  }
++}
++
++static gboolean
++ppd_driver_qualcomm_cpufreq_activate_profile (PpdDriver                    *driver,
++                                              PpdProfile                   profile,
++                                              PpdProfileActivationReason   reason,
++                                              GError                     **error)
++{
++  PpdDriverQualcommCpufreq *self = PPD_DRIVER_QUALCOMM_CPUFREQ (driver);
++  const char *governor;
++
++  if (profile == PPD_PROFILE_UNSET)
++    return TRUE;
++
++  governor = profile_to_governor (profile);
++  g_return_val_if_fail (governor != NULL, FALSE);
++
++  if (!ppd_utils_write_files (self->governor_paths, governor, error))
++    return FALSE;
++
++  self->activated_profile = profile;
++
++  return TRUE;
++}
++
++static void
++ppd_driver_qualcomm_cpufreq_finalize (GObject *object)
++{
++  PpdDriverQualcommCpufreq *self;
++
++  self = PPD_DRIVER_QUALCOMM_CPUFREQ (object);
++
++  g_clear_pointer (&self->governor_paths, g_ptr_array_unref);
++
++  G_OBJECT_CLASS (ppd_driver_qualcomm_cpufreq_parent_class)->finalize (object);
++}
++
++static void
++ppd_driver_qualcomm_cpufreq_class_init (PpdDriverQualcommCpufreqClass *klass)
++{
++  GObjectClass *object_class;
++  PpdDriverClass *driver_class;
++
++  object_class = G_OBJECT_CLASS (klass);
++  object_class->constructor = ppd_driver_qualcomm_cpufreq_constructor;
++  object_class->finalize = ppd_driver_qualcomm_cpufreq_finalize;
++
++  driver_class = PPD_DRIVER_CLASS (klass);
++  driver_class->probe = ppd_driver_qualcomm_cpufreq_probe;
++  driver_class->activate_profile = ppd_driver_qualcomm_cpufreq_activate_profile;
++}
++
++static void
++ppd_driver_qualcomm_cpufreq_init (PpdDriverQualcommCpufreq *self)
++{
++}
+diff --git a/src/ppd-driver-qualcomm-cpufreq.h b/src/ppd-driver-qualcomm-cpufreq.h
+new file mode 100644
+index 0000000..a68a7fa
+--- /dev/null
++++ b/src/ppd-driver-qualcomm-cpufreq.h
+@@ -0,0 +1,14 @@
++/*
++ * Qualcomm CPU driver for qcom-cpufreq-hw.
++ *
++ * This program is free software; you can redistribute it and/or modify it
++ * under the terms of the GNU General Public License version 3 as published by
++ * the Free Software Foundation.
++ */
++
++#pragma once
++
++#include "ppd-driver-cpu.h"
++
++#define PPD_TYPE_DRIVER_QUALCOMM_CPUFREQ (ppd_driver_qualcomm_cpufreq_get_type ())
++G_DECLARE_FINAL_TYPE (PpdDriverQualcommCpufreq, ppd_driver_qualcomm_cpufreq, PPD, DRIVER_QUALCOMM_CPUFREQ, PpdDriverCpu)
+-- 
+2.56.1
+

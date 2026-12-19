@@ -20,7 +20,12 @@ in
 {
   programs.denial.package = lib.mkDefault pkgs.denial;
 
-  # Denial 0.7.4 reads orientation from iio-sensor-proxy when steinerd is not
+  # Denial Settings reads the battery and the power profiles from these two.
+  services.upower.enable = lib.mkIf config.programs.denial.enable (lib.mkDefault true);
+  services.power-profiles-daemon.enable =
+    lib.mkIf config.programs.denial.enable (lib.mkDefault true);
+
+  # Denial 0.7.5 reads orientation from iio-sensor-proxy when steinerd is not
   # on the bus. sheng's firmware stack provides and starts that service; do
   # not add a private steinerd shim in front of it.
   environment.etc."denial/session.conf".text = lib.mkIf useFcitx (

@@ -1,0 +1,218 @@
+--- a/drivers/power/supply/qcom_battmgr.c
++++ b/drivers/power/supply/qcom_battmgr.c
+@@ -10,6 +10,7 @@
+ #include <linux/module.h>
+ #include <linux/mutex.h>
+ #include <linux/nvmem-consumer.h>
++#include <linux/of.h>
+ #include <linux/of_device.h>
+ #include <linux/power_supply.h>
+ #include <linux/property.h>
+@@ -110,6 +111,21 @@
+ #define CHARGE_CTRL_END_THR_MAX		100
+ #define CHARGE_CTRL_DELTA_SOC		5
+ 
++#define CHARGE_LIMIT_POLL_MS	30000
++
++/*
++ * The Xiaomi charger firmware on sheng does not answer BATTMGR_CHG_CTRL_LIMIT_EN.
++ * Battery protection suspends the charging input through the Xiaomi PMIC
++ * property interface instead. 0x26 is the property the vendor charger driver
++ * uses for this on sheng.
++ */
++#define XM_BATT_INPUT_SUSPEND	0x26
++
++static unsigned int xiaomi_input_suspend_prop = XM_BATT_INPUT_SUSPEND;
++module_param_named(input_suspend_prop, xiaomi_input_suspend_prop, uint, 0644);
++MODULE_PARM_DESC(input_suspend_prop,
++		 "Xiaomi PMIC property ID used to suspend the charging input");
++
+ /* Xiaomi vendor battery properties use a separate qti_battery_charger opcode pair. */
+ #define BATTMGR_XM_PROPERTY_GET		0x50
+ #define BATTMGR_XM_PROPERTY_SET		0x51
+@@ -400,6 +416,10 @@
+ 
+ 	bool service_up;
+ 
++	bool charge_limit_enabled;
++	bool input_suspended;
++	struct delayed_work charge_limit_work;
++
+ 	struct qcom_battmgr_info info;
+ 	struct qcom_battmgr_status status;
+ 	struct qcom_battmgr_ac ac;
+@@ -933,6 +953,99 @@
+ 	return 0;
+ }
+ 
++static bool qcom_battmgr_uses_xiaomi_charge_limit(struct qcom_battmgr *battmgr)
++{
++	return battmgr->variant == XIAOMI_BATTMGR_SM8550 &&
++	       of_machine_is_compatible("xiaomi,sheng");
++}
++
++static int qcom_battmgr_set_input_suspend(struct qcom_battmgr *battmgr, bool suspend)
++{
++	return qcom_battmgr_xiaomi_request_property(battmgr, BATTMGR_XM_PROPERTY_SET,
++						   xiaomi_input_suspend_prop,
++						   suspend, NULL);
++}
++
++static void qcom_battmgr_charge_limit_work(struct work_struct *work)
++{
++	struct qcom_battmgr *battmgr = container_of(to_delayed_work(work),
++						    struct qcom_battmgr,
++						    charge_limit_work);
++	unsigned int percent = battmgr->status.percent;
++	bool suspend;
++	int ret;
++
++	if (!battmgr->charge_limit_enabled)
++		return;
++
++	if (percent > 100)
++		goto reschedule;
++
++	if (percent >= battmgr->info.charge_ctrl_end)
++		suspend = true;
++	else if (percent <= battmgr->info.charge_ctrl_start)
++		suspend = false;
++	else
++		goto reschedule;
++
++	if (suspend != battmgr->input_suspended) {
++		ret = qcom_battmgr_set_input_suspend(battmgr, suspend);
++		if (ret < 0)
++			dev_warn(battmgr->dev,
++				 "failed to %s charging input: %d\n",
++				 suspend ? "suspend" : "resume", ret);
++		else
++			battmgr->input_suspended = suspend;
++	}
++
++reschedule:
++	if (battmgr->charge_limit_enabled)
++		schedule_delayed_work(&battmgr->charge_limit_work,
++				      msecs_to_jiffies(CHARGE_LIMIT_POLL_MS));
++}
++
++static void qcom_battmgr_charge_limit_configure(struct qcom_battmgr *battmgr)
++{
++	bool enabled;
++
++	if (!qcom_battmgr_uses_xiaomi_charge_limit(battmgr))
++		return;
++
++	enabled = battmgr->info.charge_ctrl_end < 100 &&
++		  battmgr->info.charge_ctrl_start < battmgr->info.charge_ctrl_end;
++
++	battmgr->charge_limit_enabled = enabled;
++
++	if (enabled) {
++		if (battmgr->status.percent <= 100) {
++			bool suspend = battmgr->status.percent >=
++				       battmgr->info.charge_ctrl_end;
++			int ret = qcom_battmgr_set_input_suspend(battmgr, suspend);
++
++			if (ret < 0)
++				dev_warn(battmgr->dev,
++					 "failed to %s charging input: %d\n",
++					 suspend ? "suspend" : "resume", ret);
++			else
++				battmgr->input_suspended = suspend;
++		}
++		schedule_delayed_work(&battmgr->charge_limit_work, 0);
++		return;
++	}
++
++	cancel_delayed_work_sync(&battmgr->charge_limit_work);
++
++	if (battmgr->input_suspended) {
++		int ret = qcom_battmgr_set_input_suspend(battmgr, false);
++
++		if (ret < 0)
++			dev_warn(battmgr->dev,
++				 "failed to resume charging input: %d\n", ret);
++		else
++			battmgr->input_suspended = false;
++	}
++}
++
+ static int qcom_battmgr_set_charge_control(struct qcom_battmgr *battmgr,
+ 					   u32 target_soc, u32 delta_soc)
+ {
+@@ -953,6 +1066,16 @@
+ 	u32 target_soc, delta_soc;
+ 	int ret;
+ 
++	if (qcom_battmgr_uses_xiaomi_charge_limit(battmgr)) {
++		start_soc = clamp(start_soc, 0, CHARGE_CTRL_START_THR_MAX);
++		battmgr->info.charge_ctrl_start = start_soc;
++		if (battmgr->info.charge_ctrl_end <= start_soc)
++			battmgr->info.charge_ctrl_end =
++				min(start_soc + 1, CHARGE_CTRL_END_THR_MAX);
++		qcom_battmgr_charge_limit_configure(battmgr);
++		return 0;
++	}
++
+ 	start_soc = clamp(start_soc, CHARGE_CTRL_START_THR_MIN, CHARGE_CTRL_START_THR_MAX);
+ 
+ 	/*
+@@ -986,6 +1109,15 @@
+ 	u32 delta_soc = CHARGE_CTRL_DELTA_SOC;
+ 	int ret;
+ 
++	if (qcom_battmgr_uses_xiaomi_charge_limit(battmgr)) {
++		end_soc = clamp(end_soc, CHARGE_CTRL_END_THR_MIN, CHARGE_CTRL_END_THR_MAX);
++		if (end_soc <= battmgr->info.charge_ctrl_start)
++			battmgr->info.charge_ctrl_start = end_soc - 1;
++		battmgr->info.charge_ctrl_end = end_soc;
++		qcom_battmgr_charge_limit_configure(battmgr);
++		return 0;
++	}
++
+ 	end_soc = clamp(end_soc, CHARGE_CTRL_END_THR_MIN, CHARGE_CTRL_END_THR_MAX);
+ 
+ 	if (battmgr->info.charge_ctrl_start && end_soc > battmgr->info.charge_ctrl_start)
+@@ -1007,6 +1139,10 @@
+ 	int ret;
+ 	u8 en, end_soc, start_soc, delta_soc;
+ 
++	/* No limit configured: report the full range, not 0/0. */
++	battmgr->info.charge_ctrl_start = 0;
++	battmgr->info.charge_ctrl_end = 100;
++
+ 	ret = nvmem_cell_read_u8(battmgr->dev->parent, "charge_limit_en", &en);
+ 	if (!ret && en != 0) {
+ 		ret = nvmem_cell_read_u8(battmgr->dev->parent, "charge_limit_end", &end_soc);
+@@ -2419,6 +2555,13 @@
+ 
+ static char *qcom_battmgr_battery[] = { "battery" };
+ 
++static void qcom_battmgr_cancel_charge_limit(void *data)
++{
++	struct qcom_battmgr *battmgr = data;
++
++	cancel_delayed_work_sync(&battmgr->charge_limit_work);
++}
++
+ static int qcom_battmgr_probe(struct auxiliary_device *adev,
+ 			      const struct auxiliary_device_id *id)
+ {
+@@ -2447,6 +2590,7 @@
+ 
+ 	mutex_init(&battmgr->lock);
+ 	init_completion(&battmgr->ack);
++	INIT_DELAYED_WORK(&battmgr->charge_limit_work, qcom_battmgr_charge_limit_work);
+ 
+ 	match = of_match_device(qcom_battmgr_of_variants, dev->parent);
+ 	if (match)
+@@ -2537,7 +2681,7 @@
+ 
+ 	pmic_glink_client_register(battmgr->client);
+ 
+-	return 0;
++	return devm_add_action_or_reset(dev, qcom_battmgr_cancel_charge_limit, battmgr);
+ }
+ 
+ static const struct auxiliary_device_id qcom_battmgr_id_table[] = {
