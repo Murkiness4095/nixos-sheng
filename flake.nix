@@ -25,7 +25,7 @@
     # helpers. The tablet pulls the release Flutter bundles from GitHub; see
     # packages/denial/default.nix.
     denial-src = {
-      url = "github:denialwm/denial/v0.7.4";
+      url = "github:denialwm/denial/v0.7.5";
       flake = false;
     };
 

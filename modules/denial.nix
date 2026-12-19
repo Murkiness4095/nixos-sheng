@@ -20,7 +20,7 @@ in
 {
   programs.denial.package = lib.mkDefault pkgs.denial;
 
-  # Denial 0.7.4 reads orientation from iio-sensor-proxy when steinerd is not
+  # Denial 0.7.5 reads orientation from iio-sensor-proxy when steinerd is not
   # on the bus. sheng's firmware stack provides and starts that service; do
   # not add a private steinerd shim in front of it.
   environment.etc."denial/session.conf".text = lib.mkIf useFcitx (
