@@ -45,6 +45,8 @@ in
     ];
     systemd.tmpfiles.rules = [
       "L+ /usr/share/droidloom - - - - ${package}/share/droidloom"
+      "d /usr/lib/systemd/user 0755 root root -"
+      "L+ /usr/lib/systemd/user/droidloom.service - - - - ${package}/lib/systemd/user/droidloom.service"
     ]
     ++ map (name: "L+ /usr/bin/${name} - - - - ${package}/bin/${name}") [
       "droidloom-applications"
