@@ -1,4 +1,4 @@
-# Denial 0.7.4 from upstream's release bundles plus a compositor built here.
+# Denial 0.7.5 from upstream's release bundles plus a compositor built here.
 #
 # The prebuilt Flutter shell and engine are the upstream Arch packages, as on
 # nix-packages: ARM AOT is not packaged yet. The compositor is native Rust and
@@ -11,7 +11,7 @@
 }:
 
 let
-  version = "0.7.4";
+  version = "0.7.5";
   system = pkgs.stdenv.hostPlatform.system;
   # Flake inputs reach modules as context-carrying strings; lib.fileset wants
   # a real path.
@@ -20,13 +20,13 @@ let
   assets = {
     x86_64-linux = {
       arch = "x86_64";
-      shell = "68d51f57a3dd1a4b93096c74c0bc61ebad178e3f347c4d99402160c6c07c7377";
-      engine = "3b49fda510183595d8f5e86ee029d07c9f8ec81a8bfd1102bc3283511f6bdd18";
+      shell = "9f8905b7b006730e71fd156ca55de050342eb64bc63412d8355ea168414f9524";
+      engine = "5854f0021c12a1d2e785be0fe948c7ced2fcef46efe730b90ffb9d2b240b4f52";
     };
     aarch64-linux = {
       arch = "aarch64";
-      shell = "4dc16e8a764ba9da2ac5b2d04704772a0efd4432d738baebc3bd4e95ba1af6bc";
-      engine = "32c1d5379403121b6f91d2621056ed8ac2b8332dcd4386350596f1d455ae13b4";
+      shell = "0fe8d2d97df23575b8dbfc583e541589ad2826c8cf9f7a0354909d26d8dc4e9a";
+      engine = "35aeb903a318bced328865d789692af847713b8ff1cd0919686ddfca6aacd67e";
     };
   };
 in
