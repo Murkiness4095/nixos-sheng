@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Bump the pinned Denial release.
+#
+# Rewrites the tag in flake.nix, the bundle version and shell/engine hashes in
+# packages/denial/default.nix, then refreshes flake.lock. The scheduled
+# update-dependencies workflow runs it and lands the result through CI.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+upstream=https://github.com/denialwm/denial
+tag=${1:-$(git ls-remote --tags --refs "$upstream.git" 'v*' \
+  | awk -F/ '{ print $NF }' \
+  | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' \
+  | sort -V \
+  | tail -n 1)}
+version=${tag#v}
+file=packages/denial/default.nix
+pinned=$(sed -n 's/^  version = "\([^"]*\)";/\1/p' "$file" | head -n1)
+
+if [[ $version == "$pinned" && $# -eq 0 ]]; then
+  echo "Denial is already at $pinned"
+  exit 0
+fi
+
+base=https://github.com/denialwm/denial/releases/download/$tag
+hash_of() {
+  local hash
+  hash=$(nix-prefetch-url "$1")
+  nix hash convert --hash-algo sha256 --to sri "$hash"
+}
+shell_x86=$(hash_of "$base/denial-$version-1-x86_64.pkg.tar.zst")
+engine_x86=$(hash_of "$base/denial-flutter-engine-1.$version-1-x86_64.pkg.tar.zst")
+shell_arm=$(hash_of "$base/denial-$version-1-aarch64.pkg.tar.zst")
+engine_arm=$(hash_of "$base/denial-flutter-engine-1.$version-1-aarch64.pkg.tar.zst")
+
+sed -i "s|github:denialwm/denial/v[0-9.]*|github:denialwm/denial/$tag|" flake.nix
+grep -qF "github:denialwm/denial/$tag" flake.nix
+sed -i "s|^  version = \"[^\"]*\";|  version = \"$version\";|" "$file"
+
+replace_hash() { # arch field hash
+  sed -i "/^    $1-linux = {$/,/^    };$/ s|^      $2 = \"[^\"]*\";|      $2 = \"$3\";|" "$file"
+}
+replace_hash x86_64 shell "$shell_x86"
+replace_hash x86_64 engine "$engine_x86"
+replace_hash aarch64 shell "$shell_arm"
+replace_hash aarch64 engine "$engine_arm"
+
+for hash in "$shell_x86" "$engine_x86" "$shell_arm" "$engine_arm"; do
+  [[ $(grep -c "$hash" "$file") == 1 ]]
+done
+
+grep -rlF "Denial $pinned" docs | while read -r doc; do
+  sed -i "s|Denial $pinned|Denial $version|g" "$doc"
+done
+
+nix flake update denial-src
