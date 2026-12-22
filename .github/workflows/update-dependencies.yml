@@ -2,6 +2,11 @@ name: Update dependencies
 
 on:
   schedule:
+    # Fast path: follow every Denial release within minutes. Upstream has no
+    # event we can subscribe to, so this polls; 5 minutes is GitHub's floor
+    # and short crons get throttled, 15 stays reliable.
+    - cron: "*/15 * * * *"
+    # Weekly: nixpkgs and kernel, whose updates force full image builds.
     - cron: "23 2 * * 5"
   workflow_dispatch:
   push:
@@ -12,26 +17,73 @@ permissions:
   pull-requests: read
 
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.matrix.outputs.value }}
+    steps:
+      - name: Choose the dependencies this run may update
+        id: matrix
+        env:
+          EVENT: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          set -euo pipefail
+          # The 15-minute Denial poll is the only limited trigger; the weekly
+          # schedule, pushes and manual runs cover every dependency.
+          if [[ "$EVENT" == schedule && "$SCHEDULE" == "*/15 * * * *" ]]; then
+            echo 'value={"dependency":["denial"]}' >> "$GITHUB_OUTPUT"
+          else
+            echo 'value={"dependency":["nixpkgs","kernel","denial"]}' >> "$GITHUB_OUTPUT"
+          fi
+
   propose-update:
+    needs: plan
     concurrency:
       group: update-dependencies-propose-${{ matrix.dependency }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      matrix:
-        dependency: [nixpkgs, kernel, denial]
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
           fetch-depth: 0
+      - name: Check whether Denial has a new release
+        id: pending
+        if: matrix.dependency == 'denial'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          existing=$(gh pr list --base main --head automation/update-denial --json number --jq '.[0].number // empty')
+          if [[ -n "$existing" ]]; then
+            echo "PR #$existing is already open."
+            echo 'pending=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          tag=$(git ls-remote --tags --refs https://github.com/denialwm/denial.git 'v*' \
+            | awk -F/ '{ print $NF }' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          rev=$(git ls-remote https://github.com/denialwm/denial.git "refs/tags/$tag^{}" | awk '{ print $1 }')
+          locked=$(jq -r '.nodes["denial-src"].locked.rev // empty' flake.lock)
+          if [[ $rev == "$locked" ]]; then
+            echo "Denial is already pinned at $tag ($rev)."
+            echo 'pending=false' >> "$GITHUB_OUTPUT"
+          else
+            echo "Denial $tag ($rev) is newer than the pin ($locked)."
+            echo 'pending=true' >> "$GITHUB_OUTPUT"
+          fi
       - uses: cachix/install-nix-action@3dc140bfc76c49fbd4dd958429132e3746bcb086 # v31
+        if: steps.pending.outputs.pending != 'false'
         with:
           extra_nix_config: experimental-features = nix-command flakes
       - name: Update the pinned source
         id: pins
+        if: steps.pending.outputs.pending != 'false'
         env:
           DEPENDENCY: ${{ matrix.dependency }}
           GH_TOKEN: ${{ github.token }}
