@@ -142,6 +142,9 @@ let
 
       patch -p1 < ${./patches/xiaomi-charge-limit.patch}
 
+      patch -p1 < ${./patches/nt36532e-serialize-power-supply-spi.patch}
+      grep -q 'out_unlock_supply' drivers/input/touchscreen/nt36532e/nt36xxx.c
+
       grep -q '1024 \* 1024' drivers/usb/gadget/function/u_serial.c
     '';
     installPhase = "cp -r . $out";
