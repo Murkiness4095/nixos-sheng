@@ -493,7 +493,8 @@ if Android already has data, stop it and move
 the old image. Droidloom is also exported as `nixosModules.droidloom` for
 existing installations, enabled with `programs.droidloom.enable = true`.
 Droidloom uses the upstream aarch64 prebuilt packages pinned in
-`packages/droidloom/release.json`.
+`packages/droidloom/release.json`, which the scheduled **Update
+dependencies** workflow follows.
 
 The root-session failure was confirmed from a user's systemd logs on
 2026-11-08. The account correction does not establish physical speaker playback;

@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Bump the pinned Droidloom packages.
+#
+# Upstream publishes the aarch64 packages as assets of one `packages`
+# release, replacing them in place, so there is no tag or flake to follow:
+# this reads the asset list and rewrites packages/droidloom/release.json
+# with the newest version of each package and its hash.
+#
+# `--check` only reports whether something is newer: it exits 0 when an
+# update is available and 1 when the pin is current, so the scheduled
+# workflow can skip installing Nix on an idle tick.
+#
+# The scheduled update-dependencies workflow runs it and lands the result
+# through CI.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+mode=${1:-}
+release=packages
+repo=denialwm/droidloom
+file=packages/droidloom/release.json
+packages=(base gapps image runtime)
+
+asset_names() {
+  if [[ -n ${GH_TOKEN:-} ]] || gh auth status >/dev/null 2>&1; then
+    gh release view "$release" --repo "$repo" --json assets --jq '.assets[].name'
+  else
+    curl --fail --silent --show-error --location \
+      "https://api.github.com/repos/$repo/releases/tags/$release" \
+      | jq -r '.assets[].name'
+  fi
+}
+
+names=$(asset_names)
+newer=false
+declare -A asset version url
+for package in "${packages[@]}"; do
+  asset[$package]=$(grep -E "^droidloom-$package-.+-aarch64\\.pkg\\.tar\\.zst\$" <<< "$names" \
+    | sort -V | tail -n 1)
+  [[ -n ${asset[$package]} ]] || { echo "No aarch64 Droidloom $package package." >&2; exit 1; }
+  version[$package]=${asset[$package]#droidloom-$package-}
+  version[$package]=${version[$package]%-aarch64.pkg.tar.zst}
+  url[$package]=https://github.com/$repo/releases/download/$release/${asset[$package]}
+  pinned=$(jq -r --arg package "$package" '.[$package].version // empty' "$file")
+  if [[ ${version[$package]} != "$pinned" ]]; then
+    echo "Droidloom $package: $pinned -> ${version[$package]}"
+    newer=true
+  fi
+done
+
+if [[ $newer == false ]]; then
+  echo "Droidloom is already pinned at the newest packages."
+  [[ $mode == --check ]] && exit 1
+  exit 0
+fi
+[[ $mode == --check ]] && exit 0
+
+hash_of() {
+  nix store prefetch-file --json --hash-type sha256 "$1" | jq -r .hash
+}
+
+entries='{}'
+for package in "${packages[@]}"; do
+  # A version that did not move keeps its hash: the base package is almost a
+  # gigabyte and re-downloading it for nothing would dominate the run.
+  pinned_version=$(jq -r --arg package "$package" '.[$package].version // empty' "$file")
+  pinned_hash=$(jq -r --arg package "$package" '.[$package].hash // empty' "$file")
+  if [[ ${version[$package]} == "$pinned_version" && -n $pinned_hash ]]; then
+    hash=$pinned_hash
+  else
+    # Assets exist before they finish uploading; a truncated download would
+    # fail the prefetch and paint the run red.
+    if ! curl --fail --silent --show-error --location --head --output /dev/null "${url[$package]}"; then
+      echo "Droidloom ${version[$package]} $package is not fully published yet; retrying on the next run." >&2
+      exit 0
+    fi
+    hash=$(hash_of "${url[$package]}")
+  fi
+  entries=$(jq -c --arg package "$package" --arg version "${version[$package]}" \
+    --arg hash "$hash" --arg url "${url[$package]}" \
+    '. + { ($package): { hash: $hash, url: $url, version: $version } }' <<< "$entries")
+done
+
+jq -S . <<< "$entries" > "$file.tmp"
+mv "$file.tmp" "$file"
