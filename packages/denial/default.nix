@@ -1,4 +1,4 @@
-# Denial 0.7.5 from upstream's release bundles plus a compositor built here.
+# Denial 0.7.6 from upstream's release bundles plus a compositor built here.
 #
 # The prebuilt Flutter shell and engine are the upstream Arch packages, as on
 # nix-packages: ARM AOT is not packaged yet. The compositor is native Rust and
@@ -112,9 +112,11 @@ else
         "$out/share/wayland-sessions/denial.desktop" \
         "$out/share/dbus-1/services/org.freedesktop.impl.portal.desktop.denial.service" \
         "$out/lib/systemd/user/"*.service \
+        "$out/lib/systemd/system/denial-protect@.service" \
         "$out/share/applications/"*.desktop; do
         substituteInPlace "$file" --replace-quiet /usr/bin/ "$out/bin/" \
-          --replace-quiet /usr/lib/denial-apps/ "$out/lib/denial-apps/"
+          --replace-quiet /usr/lib/denial-apps/ "$out/lib/denial-apps/" \
+          --replace-quiet /usr/lib/denial/ "$out/lib/denial/"
       done
       wrapProgram "$out/bin/denial-portal" \
         --add-flags "--dialog $out/lib/denial-apps/polkit"
