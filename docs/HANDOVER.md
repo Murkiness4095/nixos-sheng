@@ -180,7 +180,7 @@ x86 主机默认 `packages.x86_64-linux` 没有这些板级镜像属性；可用
 代码 push 到 main 默认运行两种，手动触发按 workflow 分别选择，没有一个单/双系统下拉框。
 重编内核优先使用 CI；已有内核闭包跨分支复用是缓存优化，新的输出路径仍需真正构建。
 `build` 在 `main` 上还会把 Denial 包的闭包推送到 `nixos-sheng` Cachix；
-Denial 0.7.6 使用上游发布包里的 Flutter shell/engine，compositor 由本仓库构建，
+Denial 0.7.7 使用上游发布包里的 Flutter shell/engine，compositor 由本仓库构建，
 不再依赖 `nix-packages`。自动旋转走 Denial 原生的 `iio-sensor-proxy` fallback。
 缓存上传收尾可能比产物生成晚，核对 artifact 已出现和整条 CI 成功是两项不同检查。
 
