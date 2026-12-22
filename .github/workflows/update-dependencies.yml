@@ -48,7 +48,7 @@ jobs:
             case "$DEPENDENCY" in
               nixpkgs) pin_ts=$(jq -r '.nodes.nixpkgs.locked.lastModified' flake.lock) ;;
               kernel) pin_ts=$(git log -1 --format=%ct -- packages/kernel/source.json) ;;
-    denial) pin_ts=$(jq -r '.nodes["denial-src"].locked.lastModified' flake.lock) ;;
+              denial) pin_ts=$(jq -r '.nodes["denial-src"].locked.lastModified' flake.lock) ;;
             esac
             age_days=$(( ( $(date +%s) - pin_ts ) / 86400 ))
             if (( age_days < 7 )); then
