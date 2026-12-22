@@ -19,12 +19,20 @@ When transferring a source snapshot, select tracked working-tree files with
 
 ## Dependency update PRs
 
-The **Update dependencies** workflow runs weekly on the default branch and can
-also be run from Actions. It opens separate PRs for the nixpkgs lock and the
-kernel source pin. The kernel job proposes a newer `sheng-X.Y.Z` only when it
-is the upstream default branch. It checks the version against the upstream
-Makefile and records the exact revision and
+The **Update dependencies** workflow runs on the default branch and can
+also be run from Actions. It opens separate PRs for the nixpkgs lock, the
+kernel source pin and the Denial release. The kernel job proposes a newer
+`sheng-X.Y.Z` only when it is the upstream default branch. It checks the
+version against the upstream Makefile and records the exact revision and
 unpacked source hash. It retains the pinned Debian-sheng config.
+
+Denial is polled every 15 minutes so a release is followed within minutes,
+while nixpkgs and the kernel keep the weekly cadence because their updates
+force full image builds. Upstream publishes no event we can subscribe to, so
+this is polling; GitHub's 5-minute floor is throttled, 15 minutes is
+reliable. `scripts/update-denial-source` takes the newest `vX.Y.Z` tag,
+compares its commit with the pin, and waits for the release assets instead of
+failing while a tag is still uploading.
 
 It also runs on pushes to the default branch. There it refreshes a pin only
 when that pin is at least a week old, so a delayed or dropped scheduled run is

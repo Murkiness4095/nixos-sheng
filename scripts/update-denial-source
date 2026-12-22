@@ -17,12 +17,30 @@ version=${tag#v}
 file=packages/denial/default.nix
 pinned=$(sed -n 's/^  version = "\([^"]*\)";/\1/p' "$file" | head -n1)
 
-if [[ $version == "$pinned" && $# -eq 0 ]]; then
-  echo "Denial is already at $pinned"
+# A tag can be re-pointed, so compare the commit it resolves to, not the
+# version. Only an explicit tag argument forces a re-pin.
+peeled=$(git ls-remote "$upstream.git" "refs/tags/$tag^{}" | awk '{ print $1 }')
+rev=${peeled:-$(git ls-remote "$upstream.git" "refs/tags/$tag" | awk '{ print $1 }')}
+[[ $rev =~ ^[0-9a-f]{40}$ ]]
+locked=$(jq -r '.nodes["denial-src"].locked.rev // empty' flake.lock)
+if [[ $# -eq 0 && $version == "$pinned" && $rev == "$locked" ]]; then
+  echo "Denial is already pinned at $tag ($rev)"
   exit 0
 fi
 
 base=https://github.com/denialwm/denial/releases/download/$tag
+# Tags exist before their release assets finish uploading; a missing asset
+# would otherwise fail the prefetch and paint the run red.
+for package in "denial-$version-1" "denial-flutter-engine-1.$version-1"; do
+  for arch in x86_64 aarch64; do
+    if ! curl --fail --silent --show-error --location --head --output /dev/null \
+      "$base/$package-$arch.pkg.tar.zst"; then
+      echo "$tag is not fully published yet; retrying on the next run."
+      exit 0
+    fi
+  done
+done
+
 hash_of() {
   local hash
   hash=$(nix-prefetch-url "$1")
