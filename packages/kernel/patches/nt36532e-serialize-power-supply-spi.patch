@@ -1,0 +1,38 @@
+--- a/drivers/input/touchscreen/nt36532e/nt36xxx.c	2026-12-22 18:31:53.757530913 +0800
++++ b/drivers/input/touchscreen/nt36532e/nt36xxx.c	2026-12-22 18:32:01.884191543 +0800
+@@ -412,13 +412,20 @@
+ 	int supplied;
+ 	int ret;
+ 
++	supplied = !!power_supply_is_system_supplied();
++
++	/*
++	 * The IRQ handler talks to the same controller through ts->lock.
++	 * Serialize this command with it: otherwise a charger notification
++	 * can change the controller page between the IRQ handler's page
++	 * select and its read or write.
++	 */
++	mutex_lock(&ts_core->lock);
+ 	mutex_lock(&ts_core->power_supply_lock);
+ 	if (READ_ONCE(bTouchIsAwake) != 1)
+-		goto out;
+-
+-	supplied = !!power_supply_is_system_supplied();
++		goto out_unlock_supply;
+ 	if (ts_core->power_supply_status == supplied)
+-		goto out;
++		goto out_unlock_supply;
+ 
+ 	ts_core->power_supply_status = supplied;
+ 	command[1] = supplied ? 0x53 : 0x51;
+@@ -428,8 +435,9 @@
+ 	else
+ 		NVT_LOG("charger mode=%d\n", supplied);
+ 
+-out:
++out_unlock_supply:
+ 	mutex_unlock(&ts_core->power_supply_lock);
++	mutex_unlock(&ts_core->lock);
+ }
+ 
+ static int nvt_power_supply_callback(struct notifier_block *nb,

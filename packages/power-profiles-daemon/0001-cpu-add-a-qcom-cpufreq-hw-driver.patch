@@ -1,14 +1,14 @@
-From a091d237bfb156923350ca1b4f5be1a970d6dff0 Mon Sep 17 00:00:00 2001
+From aca94a11c969ac42f7010834db0e77b4d9638395 Mon Sep 17 00:00:00 2001
 From: Murkiness <Murkiness4095@users.noreply.github.com>
-Date: Sun, 20 Dec 2026 01:07:10 +0800
+Date: Tue, 22 Dec 2026 18:24:27 +0800
 Subject: [PATCH] cpu: add a qcom-cpufreq-hw driver
 
 ---
  src/meson.build                   |   1 +
  src/power-profiles-daemon.c       |   2 +
- src/ppd-driver-qualcomm-cpufreq.c | 168 ++++++++++++++++++++++++++++++
- src/ppd-driver-qualcomm-cpufreq.h |  14 +++
- 4 files changed, 185 insertions(+)
+ src/ppd-driver-qualcomm-cpufreq.c | 205 ++++++++++++++++++++++++++++++
+ src/ppd-driver-qualcomm-cpufreq.h |  14 ++
+ 4 files changed, 222 insertions(+)
  create mode 100644 src/ppd-driver-qualcomm-cpufreq.c
  create mode 100644 src/ppd-driver-qualcomm-cpufreq.h
 
@@ -46,15 +46,17 @@ index 01aac72..6e10d5a 100644
    ppd_driver_placeholder_get_type,
 diff --git a/src/ppd-driver-qualcomm-cpufreq.c b/src/ppd-driver-qualcomm-cpufreq.c
 new file mode 100644
-index 0000000..ba2fbaf
+index 0000000..49b96ce
 --- /dev/null
 +++ b/src/ppd-driver-qualcomm-cpufreq.c
-@@ -0,0 +1,168 @@
+@@ -0,0 +1,205 @@
 +/*
 + * Qualcomm CPU driver for qcom-cpufreq-hw.
 + *
 + * qcom-cpufreq-hw has no energy performance preference or platform
-+ * profile, so the profiles map to the scaling governor of every policy.
++ * profile, so the profiles map to the scaling governor of every policy and
++ * power-saver caps the maximum frequency instead of parking the CPUs at the
++ * lowest one.
 + *
 + * This program is free software; you can redistribute it and/or modify it
 + * under the terms of the GNU General Public License version 3 as published by
@@ -68,6 +70,7 @@ index 0000000..ba2fbaf
 +
 +#define CPUFREQ_POLICY_DIR "/sys/devices/system/cpu/cpufreq/"
 +#define QUALCOMM_SCALING_DRIVER "qcom-cpufreq-hw"
++#define POWER_SAVER_MAX_FREQ_PERCENT 60
 +
 +struct _PpdDriverQualcommCpufreq
 +{
@@ -75,6 +78,8 @@ index 0000000..ba2fbaf
 +
 +  PpdProfile activated_profile;
 +  GPtrArray *governor_paths; /* Array of paths */
++  GPtrArray *max_freq_paths; /* Array of paths */
++  GPtrArray *max_freq_values; /* Array of strings */
 +};
 +
 +G_DEFINE_TYPE (PpdDriverQualcommCpufreq, ppd_driver_qualcomm_cpufreq, PPD_TYPE_DRIVER_CPU)
@@ -116,8 +121,11 @@ index 0000000..ba2fbaf
 +    g_autofree char *driver_path = NULL;
 +    g_autofree char *governor_path = NULL;
 +    g_autofree char *available_path = NULL;
++    g_autofree char *max_freq_path = NULL;
++    g_autofree char *cpuinfo_max_freq_path = NULL;
 +    g_autofree char *scaling_driver = NULL;
 +    g_autofree char *available_governors = NULL;
++    g_autofree char *max_freq_value = NULL;
 +
 +    driver_path = g_build_filename (policy_dir, dirname, "scaling_driver", NULL);
 +    if (!g_file_get_contents (driver_path, &scaling_driver, NULL, NULL))
@@ -130,14 +138,23 @@ index 0000000..ba2fbaf
 +    if (!g_file_get_contents (available_path, &available_governors, NULL, NULL))
 +      continue;
 +    if (strstr (available_governors, "schedutil") == NULL ||
-+        strstr (available_governors, "performance") == NULL ||
-+        strstr (available_governors, "powersave") == NULL)
++        strstr (available_governors, "performance") == NULL)
 +      continue;
 +
-+    if (!self->governor_paths)
++    max_freq_path = g_build_filename (policy_dir, dirname, "scaling_max_freq", NULL);
++    cpuinfo_max_freq_path = g_build_filename (policy_dir, dirname, "cpuinfo_max_freq", NULL);
++    if (!g_file_get_contents (cpuinfo_max_freq_path, &max_freq_value, NULL, NULL))
++      continue;
++
++    if (!self->governor_paths) {
 +      self->governor_paths = g_ptr_array_new_with_free_func (g_free);
++      self->max_freq_paths = g_ptr_array_new_with_free_func (g_free);
++      self->max_freq_values = g_ptr_array_new_with_free_func (g_free);
++    }
 +
 +    g_ptr_array_add (self->governor_paths, g_steal_pointer (&governor_path));
++    g_ptr_array_add (self->max_freq_paths, g_steal_pointer (&max_freq_path));
++    g_ptr_array_add (self->max_freq_values, g_steal_pointer (&max_freq_value));
 +  }
 +
 +  if (!self->governor_paths || self->governor_paths->len == 0) {
@@ -154,7 +171,7 @@ index 0000000..ba2fbaf
 +{
 +  switch (profile) {
 +  case PPD_PROFILE_POWER_SAVER:
-+    return "powersave";
++    return "schedutil";
 +  case PPD_PROFILE_BALANCED:
 +    return "schedutil";
 +  case PPD_PROFILE_PERFORMANCE:
@@ -172,6 +189,7 @@ index 0000000..ba2fbaf
 +{
 +  PpdDriverQualcommCpufreq *self = PPD_DRIVER_QUALCOMM_CPUFREQ (driver);
 +  const char *governor;
++  guint i;
 +
 +  if (profile == PPD_PROFILE_UNSET)
 +    return TRUE;
@@ -181,6 +199,23 @@ index 0000000..ba2fbaf
 +
 +  if (!ppd_utils_write_files (self->governor_paths, governor, error))
 +    return FALSE;
++
++  for (i = 0; i < self->max_freq_paths->len; i++) {
++    const char *max_freq_path = g_ptr_array_index (self->max_freq_paths, i);
++    const char *max_freq = g_ptr_array_index (self->max_freq_values, i);
++    g_autofree char *value = NULL;
++
++    if (profile == PPD_PROFILE_POWER_SAVER) {
++      guint64 freq = g_ascii_strtoull (max_freq, NULL, 10);
++      value = g_strdup_printf ("%" G_GUINT64_FORMAT,
++                              freq * POWER_SAVER_MAX_FREQ_PERCENT / 100);
++    } else {
++      value = g_strdup (max_freq);
++    }
++
++    if (!g_file_set_contents (max_freq_path, value, -1, error))
++      return FALSE;
++  }
 +
 +  self->activated_profile = profile;
 +
@@ -195,6 +230,8 @@ index 0000000..ba2fbaf
 +  self = PPD_DRIVER_QUALCOMM_CPUFREQ (object);
 +
 +  g_clear_pointer (&self->governor_paths, g_ptr_array_unref);
++  g_clear_pointer (&self->max_freq_paths, g_ptr_array_unref);
++  g_clear_pointer (&self->max_freq_values, g_ptr_array_unref);
 +
 +  G_OBJECT_CLASS (ppd_driver_qualcomm_cpufreq_parent_class)->finalize (object);
 +}

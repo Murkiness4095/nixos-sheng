@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dependency: [nixpkgs, kernel]
+        dependency: [nixpkgs, kernel, denial]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -48,6 +48,7 @@ jobs:
             case "$DEPENDENCY" in
               nixpkgs) pin_ts=$(jq -r '.nodes.nixpkgs.locked.lastModified' flake.lock) ;;
               kernel) pin_ts=$(git log -1 --format=%ct -- packages/kernel/source.json) ;;
+              denial) pin_ts=$(jq -r '.nodes.denial-src.locked.lastModified' flake.lock) ;;
             esac
             age_days=$(( ( $(date +%s) - pin_ts ) / 86400 ))
             if (( age_days < 7 )); then
@@ -58,6 +59,7 @@ jobs:
           case "$DEPENDENCY" in
             nixpkgs) nix flake update nixpkgs ;;
             kernel) bash scripts/update-kernel-source ;;
+            denial) bash scripts/update-denial-source ;;
           esac
           git diff --check
           if ! git diff --quiet; then

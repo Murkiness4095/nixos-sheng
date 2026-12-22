@@ -1,4 +1,4 @@
-# Denial 0.7.5 from upstream's release bundles plus a compositor built here.
+# Denial 0.7.6 from upstream's release bundles plus a compositor built here.
 #
 # The prebuilt Flutter shell and engine are the upstream Arch packages, as on
 # nix-packages: ARM AOT is not packaged yet. The compositor is native Rust and
@@ -11,7 +11,7 @@
 }:
 
 let
-  version = "0.7.5";
+  version = "0.7.6";
   system = pkgs.stdenv.hostPlatform.system;
   # Flake inputs reach modules as context-carrying strings; lib.fileset wants
   # a real path.
@@ -20,13 +20,13 @@ let
   assets = {
     x86_64-linux = {
       arch = "x86_64";
-      shell = "9f8905b7b006730e71fd156ca55de050342eb64bc63412d8355ea168414f9524";
-      engine = "5854f0021c12a1d2e785be0fe948c7ced2fcef46efe730b90ffb9d2b240b4f52";
+      shell = "sha256-HQ8pHCjtoGj/JUbNDgl+O8LgqFo45TtkHJPaOK/zdf8=";
+      engine = "sha256-w3+lADGfM/LPPgBrQ2VnS6CUOjqFOTD1As95Tbmfmsc=";
     };
     aarch64-linux = {
       arch = "aarch64";
-      shell = "0fe8d2d97df23575b8dbfc583e541589ad2826c8cf9f7a0354909d26d8dc4e9a";
-      engine = "35aeb903a318bced328865d789692af847713b8ff1cd0919686ddfca6aacd67e";
+      shell = "sha256-UvakA1Ut37Wq5rIt77b73vSWJXzvQ6WmsFK1L969Emo=";
+      engine = "sha256-9vfuNPOhcwgBiVJVxzgh3bqOHl0ODPZRJErOLnF/paE=";
     };
   };
 in
@@ -112,9 +112,11 @@ else
         "$out/share/wayland-sessions/denial.desktop" \
         "$out/share/dbus-1/services/org.freedesktop.impl.portal.desktop.denial.service" \
         "$out/lib/systemd/user/"*.service \
+        "$out/lib/systemd/system/denial-protect@.service" \
         "$out/share/applications/"*.desktop; do
         substituteInPlace "$file" --replace-quiet /usr/bin/ "$out/bin/" \
-          --replace-quiet /usr/lib/denial-apps/ "$out/lib/denial-apps/"
+          --replace-quiet /usr/lib/denial-apps/ "$out/lib/denial-apps/" \
+          --replace-quiet /usr/lib/denial/ "$out/lib/denial/"
       done
       wrapProgram "$out/bin/denial-portal" \
         --add-flags "--dialog $out/lib/denial-apps/polkit"
