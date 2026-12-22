@@ -1,6 +1,6 @@
-From aca94a11c969ac42f7010834db0e77b4d9638395 Mon Sep 17 00:00:00 2001
+From ca9dcc33270eafddd4e216988ab4c9a1d35719f3 Mon Sep 17 00:00:00 2001
 From: Murkiness <Murkiness4095@users.noreply.github.com>
-Date: Tue, 22 Dec 2026 18:24:27 +0800
+Date: Tue, 22 Dec 2026 19:50:32 +0800
 Subject: [PATCH] cpu: add a qcom-cpufreq-hw driver
 
 ---
@@ -46,7 +46,7 @@ index 01aac72..6e10d5a 100644
    ppd_driver_placeholder_get_type,
 diff --git a/src/ppd-driver-qualcomm-cpufreq.c b/src/ppd-driver-qualcomm-cpufreq.c
 new file mode 100644
-index 0000000..49b96ce
+index 0000000..e01ac50
 --- /dev/null
 +++ b/src/ppd-driver-qualcomm-cpufreq.c
 @@ -0,0 +1,205 @@
@@ -213,7 +213,7 @@ index 0000000..49b96ce
 +      value = g_strdup (max_freq);
 +    }
 +
-+    if (!g_file_set_contents (max_freq_path, value, -1, error))
++    if (!ppd_utils_write (max_freq_path, value, error))
 +      return FALSE;
 +  }
 +
