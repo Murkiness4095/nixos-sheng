@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Verify a downstream checkout against a specific published nixos-sheng commit.
+set -euo pipefail
+
+if [[ $# != 2 || ! $2 =~ ^[0-9a-f]{40}$ ]]; then
+  printf 'Usage: %s NIX_CONFIG_DIR PUBLISHED_NIXOS_SHENG_SHA\n' "$0" >&2
+  exit 2
+fi
+cd -- "$1"
+expected=$2
+locked=$(jq -er '. as $lock | .nodes[.root].inputs["nixos-sheng"] as $node | $lock.nodes[$node].locked.rev' flake.lock)
+if [[ $locked != "$expected" ]]; then
+  printf 'nixos-sheng lock mismatch: expected %s, got %s\n' "$expected" "$locked" >&2
+  exit 1
+fi
+
+exported=$(nix eval --no-update-lock-file --raw \
+  "github:Murkiness4095/nixos-sheng/$expected#packages.aarch64-linux.denial-apps.drvPath")
+installed=$(nix eval --no-update-lock-file --json \
+  .#nixosConfigurations.sheng.config.environment.systemPackages \
+  --apply 'ps: map (p: p.drvPath) (builtins.filter (p: (p.pname or "") == "denial-apps") ps)')
+if ! jq -e --arg drv "$exported" '. == [$drv]' <<< "$installed" >/dev/null; then
+  printf 'Sheng must install the published denial-apps derivation %s; found %s\n' "$exported" "$installed" >&2
+  exit 1
+fi
+
+system=$(nix eval --no-update-lock-file --raw \
+  .#nixosConfigurations.sheng.config.system.build.toplevel.drvPath)
+printf 'nixos-sheng: %s\ndenial-apps: %s\nSheng system: %s\n' "$locked" "$exported" "$system"
