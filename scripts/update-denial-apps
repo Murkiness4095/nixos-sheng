@@ -40,6 +40,7 @@ for name in "${names[@]}"; do
   entries+=("$name|$filename|$hash")
 done
 
+command -v jq >/dev/null || { echo "jq is required to compare the release manifest" >&2; exit 2; }
 release=$(mktemp)
 trap 'rm -f "$db" "$release"' EXIT
 {
@@ -52,6 +53,8 @@ trap 'rm -f "$db" "$release"' EXIT
   done
   printf '  }\n}\n'
 } > "$release"
+jq . "$release" > "$release.formatted"
+mv "$release.formatted" "$release"
 
 if diff -q <(jq -S . "$release") <(jq -S . "$file") >/dev/null; then
   echo "denial-apps is current at $rev ($version)"
