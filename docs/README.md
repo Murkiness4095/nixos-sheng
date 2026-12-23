@@ -489,9 +489,10 @@ environment.systemPackages = [
 ];
 ```
 
-The package includes Calls, Camera, Clock, Files, Gallery, Messages, Packages
-and Sensors, built and published for ARM64 by Denial's official phone package
-repository. Its package filenames and hashes are recorded in
+The package includes Calls, Camera, Clock, Files, Gallery, Messages and Sensors,
+built and published for ARM64 by Denial's official phone package repository.
+Denial's Packages app is excluded because its backend manages pacman packages,
+not NixOS packages. Its package filenames and hashes are recorded in
 `packages/denial-apps/release.json`; the source commit is pinned separately as
 `denial-apps-src` in `flake.lock`. The scheduled **Update dependencies** workflow
 checks both the source and published packages every 15 minutes and proposes an

@@ -180,6 +180,14 @@ U-Boot 候选优先临时启动，不能用重刷 U-Boot 代替定位未解释�
 
 ### 7. 完成后交付；中断时留清楚状态
 
+- 对已授权合并的 PR，创建时加 `automerge` 标签，核对自动合并是否启用；
+  以 GitHub 显示 `MERGED` 且变更已进入 `main` 为准，不把推送、开 PR 或 CI 绿灯当作发布完成。
+- 新增独立 flake 包时，让必过的 ARM64 CI 实际构建公开包属性，不以未引用该包的系统构建替代。
+  `denial-apps` 由 `Single-system ARM64` 单独构建，单、双系统共用同一个包。
+- 下游采用新输出时，核对下游 `flake.lock` 锁到已发布版本，并从下游配置求值
+  `nixosConfigurations.sheng.config.system.build.toplevel.drvPath`。用临时输入覆盖的求值只证明候选兼容，
+  不证明现有锁已更新。未获授权改个人配置时，只读核对并明确报告剩余步骤；求值也不等同于真机部署。
+
 更新 HANDOVER、TODO 与具体测试矩阵，说明改了什么、为何改、检查结果和剩余边界。
 尊重“停一下”：停止新修改，说明仍在后台执行的下载、监视或 GitHub CI；
 不要将结束聊天误报为远程 CI 已取消。

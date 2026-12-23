@@ -97,6 +97,11 @@ jobs:
             nix build -L --no-link ".#$package"
           done
 
+      - name: Build the exported Denial apps package
+        # Personal configurations install this directly; the system builds
+        # below do not exercise it. Keep it in the required ARM64 job.
+        run: nix build -L .#denial-apps -o result-denial-apps
+
       - name: Assert kernel version
         run: |
           set -euo pipefail

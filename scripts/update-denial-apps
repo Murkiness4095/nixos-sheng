@@ -6,7 +6,11 @@ cd "$(dirname "$0")/.."
 upstream=https://github.com/denialwm/denial-apps.git
 repo=https://packages.denialwm.org/phone/aarch64
 file=packages/denial-apps/release.json
-names=(denial-app-calls denial-app-camera denial-app-clock denial-app-files denial-app-gallery denial-app-messages denial-app-packages denial-app-sensors)
+command -v jq >/dev/null || { echo "jq is required to read the release manifest" >&2; exit 2; }
+# The manifest is the supported set. In particular, do not install the
+# Arch-only Packages frontend and its pacman backend on NixOS.
+package_names=$(jq -er '.packages | keys | select(length > 0) | .[]' "$file")
+mapfile -t names <<< "$package_names"
 entries=()
 rev=$(git ls-remote "$upstream" refs/heads/main | awk '{print $1}')
 [[ $rev =~ ^[0-9a-f]{40}$ ]]
@@ -40,7 +44,6 @@ for name in "${names[@]}"; do
   entries+=("$name|$filename|$hash")
 done
 
-command -v jq >/dev/null || { echo "jq is required to compare the release manifest" >&2; exit 2; }
 release=$(mktemp)
 trap 'rm -f "$db" "$release"' EXIT
 {
