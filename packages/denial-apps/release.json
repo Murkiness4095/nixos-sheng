@@ -9,7 +9,6 @@
     "denial-app-files": {"file": "denial-app-files-2026.12.23.r256-1-aarch64.pkg.tar.zst", "hash": "sha256-0lH7UDTZtHCjS2g8HO0ij7sr1ZuaH5/PjmZ/JKhulwk="},
     "denial-app-gallery": {"file": "denial-app-gallery-2026.12.23.r256-1-aarch64.pkg.tar.zst", "hash": "sha256-P0QtEEOd1gLUl/0eLidDFlFY2xd9M+IPJVrfWiixKLg="},
     "denial-app-messages": {"file": "denial-app-messages-2026.12.23.r256-1-aarch64.pkg.tar.zst", "hash": "sha256-vd62aIgKDhRyxZWD4zBdyewQ9SqunWb0eXjiUvGqX9c="},
-    "denial-app-packages": {"file": "denial-app-packages-2026.12.23.r256-1-aarch64.pkg.tar.zst", "hash": "sha256-war4liWDsM+jsPYESoNshXWmiS/5wlpBazEIgDUbvXs="},
     "denial-app-sensors": {"file": "denial-app-sensors-2026.12.23.r256-1-aarch64.pkg.tar.zst", "hash": "sha256-t8Rq21Z+oJI5wFCqNy6P1sTqpciDkqFTkH3ih7OpF8M="}
   }
 }
