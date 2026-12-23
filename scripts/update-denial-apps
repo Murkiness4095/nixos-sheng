@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Refresh denial-apps against the source commit and official ARM64 repository.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+upstream=https://github.com/denialwm/denial-apps.git
+repo=https://packages.denialwm.org/phone/aarch64
+file=packages/denial-apps/release.json
+names=(denial-app-calls denial-app-camera denial-app-clock denial-app-files denial-app-gallery denial-app-messages denial-app-packages denial-app-sensors)
+entries=()
+rev=$(git ls-remote "$upstream" refs/heads/main | awk '{print $1}')
+[[ $rev =~ ^[0-9a-f]{40}$ ]]
+
+# Use the repository database as the source of truth for package filename and
+# digest; directory listings can expose packages from mixed publish runs.
+db=$(mktemp)
+trap 'rm -f "$db"' EXIT
+curl --fail --silent --show-error --location "$repo/denial-phone.db" | zstd -dc > "$db"
+descriptions=$(bsdtar -tf "$db" | grep '/desc$')
+version=
+for name in "${names[@]}"; do
+  block=
+  while IFS= read -r description; do
+    candidate=$(bsdtar -xOf "$db" "$description")
+    if awk -v name="$name" '$0=="%NAME%" {getline; if ($0==name) found=1} END {exit !found}' <<< "$candidate"; then
+      block=$candidate
+      break
+    fi
+  done <<< "$descriptions"
+  [[ -n $block ]] || { echo "Official database is missing $name" >&2; exit 2; }
+  filename=$(awk '$0=="%FILENAME%" {getline; print; exit}' <<< "$block")
+  digest=$(awk '$0=="%SHA256SUM%" {getline; print; exit}' <<< "$block")
+  current=${filename#"$name"-}
+  current=${current%-1-aarch64.pkg.tar.zst}
+  [[ $filename =~ ^${name//-/\\-}-[A-Za-z0-9.+_-]+-aarch64\.pkg\.tar\.zst$ ]]
+  [[ $digest =~ ^[0-9a-f]{64}$ ]]
+  if [[ -z $version ]]; then version=$current; fi
+  [[ $version == "$current" ]] || { echo "Official packages are from mixed builds" >&2; exit 2; }
+  hash="sha256-$(printf '%s' "$digest" | xxd -r -p | base64 -w0)"
+  entries+=("$name|$filename|$hash")
+done
+
+release=$(mktemp)
+trap 'rm -f "$db" "$release"' EXIT
+{
+  printf '{\n  "repository": "%s",\n  "source": "%s",\n  "version": "%s",\n  "packages": {\n' "$repo" "$rev" "$version"
+  for i in "${!entries[@]}"; do
+    IFS='|' read -r name filename hash <<< "${entries[$i]}"
+    comma=,
+    (( i == ${#entries[@]} - 1 )) && comma=
+    printf '    "%s": {"file": "%s", "hash": "%s"}%s\n' "$name" "$filename" "$hash" "$comma"
+  done
+  printf '  }\n}\n'
+} > "$release"
+
+if diff -q <(jq -S . "$release") <(jq -S . "$file") >/dev/null; then
+  echo "denial-apps is current at $rev ($version)"
+  [[ ${1:-} != --check ]] || exit 1
+  exit 0
+fi
+if [[ ${1:-} == --check ]]; then
+  echo "denial-apps update available: $rev ($version)"
+  exit 0
+fi
+mv "$release" "$file"
+nix flake update denial-apps-src

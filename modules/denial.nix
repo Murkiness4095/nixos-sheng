@@ -22,8 +22,7 @@ in
 
   # Denial Settings reads the battery and the power profiles from these two.
   services.upower.enable = lib.mkIf config.programs.denial.enable (lib.mkDefault true);
-  services.power-profiles-daemon.enable =
-    lib.mkIf config.programs.denial.enable (lib.mkDefault true);
+  services.power-profiles-daemon.enable = lib.mkIf config.programs.denial.enable (lib.mkDefault true);
 
   # Denial 0.7.5 reads orientation from iio-sensor-proxy when steinerd is not
   # on the bus. sheng's firmware stack provides and starts that service; do

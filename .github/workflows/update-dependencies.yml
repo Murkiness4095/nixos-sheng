@@ -34,9 +34,9 @@ jobs:
           # The 15-minute poll is the only limited trigger; the weekly
           # schedule, pushes and manual runs cover every dependency.
           if [[ "$EVENT" == schedule && "$SCHEDULE" == "*/15 * * * *" ]]; then
-            echo 'value={"dependency":["denial","droidloom"]}' >> "$GITHUB_OUTPUT"
+            echo 'value={"dependency":["denial","denial-apps","droidloom"]}' >> "$GITHUB_OUTPUT"
           else
-            echo 'value={"dependency":["nixpkgs","kernel","denial","droidloom"]}' >> "$GITHUB_OUTPUT"
+            echo 'value={"dependency":["nixpkgs","kernel","denial","denial-apps","droidloom"]}' >> "$GITHUB_OUTPUT"
           fi
 
   propose-update:
@@ -56,7 +56,7 @@ jobs:
           fetch-depth: 0
       - name: Check whether the dependency has a new release
         id: pending
-        if: matrix.dependency == 'denial' || matrix.dependency == 'droidloom'
+        if: matrix.dependency == 'denial' || matrix.dependency == 'denial-apps' || matrix.dependency == 'droidloom'
         env:
           GH_TOKEN: ${{ github.token }}
           DEPENDENCY: ${{ matrix.dependency }}
@@ -81,6 +81,17 @@ jobs:
                 echo "Denial $tag ($rev) is newer than the pin ($locked)."
                 echo 'pending=true' >> "$GITHUB_OUTPUT"
               fi
+              ;;
+            denial-apps)
+              set +e
+              bash scripts/update-denial-apps --check
+              status=$?
+              set -e
+              case "$status" in
+                0) echo 'pending=true' >> "$GITHUB_OUTPUT" ;;
+                1) echo 'pending=false' >> "$GITHUB_OUTPUT" ;;
+                *) exit "$status" ;;
+              esac
               ;;
             droidloom)
               # Exit status 0 means a newer package, 1 that the pin is current.
@@ -115,6 +126,7 @@ jobs:
               nixpkgs) pin_ts=$(jq -r '.nodes.nixpkgs.locked.lastModified' flake.lock) ;;
               kernel) pin_ts=$(git log -1 --format=%ct -- packages/kernel/source.json) ;;
               denial) pin_ts=$(jq -r '.nodes["denial-src"].locked.lastModified' flake.lock) ;;
+              denial-apps) pin_ts=$(git log -1 --format=%ct -- packages/denial-apps/release.json) ;;
               droidloom) pin_ts=$(git log -1 --format=%ct -- packages/droidloom/release.json) ;;
             esac
             age_days=$(( ( $(date +%s) - pin_ts ) / 86400 ))
@@ -127,6 +139,7 @@ jobs:
             nixpkgs) nix flake update nixpkgs ;;
             kernel) bash scripts/update-kernel-source ;;
             denial) bash scripts/update-denial-source ;;
+            denial-apps) bash scripts/update-denial-apps ;;
             droidloom) bash scripts/update-droidloom-packages ;;
           esac
           git diff --check
