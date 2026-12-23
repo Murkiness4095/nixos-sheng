@@ -187,6 +187,14 @@ U-Boot 候选优先临时启动，不能用重刷 U-Boot 代替定位未解释�
 - 下游采用新输出时，核对下游 `flake.lock` 锁到已发布版本，并从下游配置求值
   `nixosConfigurations.sheng.config.system.build.toplevel.drvPath`。用临时输入覆盖的求值只证明候选兼容，
   不证明现有锁已更新。未获授权改个人配置时，只读核对并明确报告剩余步骤；求值也不等同于真机部署。
+  对使用 `denial-apps` 的下游，可在本仓库运行（需要 Nix 和 `jq`）：
+
+  ```sh
+  scripts/check-sheng-consumer /path/to/nix-config <published-commit-sha>
+  ```
+
+  用已进入 `main` 的完整提交 SHA 替换占位符。脚本不更新锁文件、不构建或切换系统；
+  它检查下游锁、系统包列表中的 `denial-apps` derivation 和整个 Sheng 系统的求值。
 
 更新 HANDOVER、TODO 与具体测试矩阵，说明改了什么、为何改、检查结果和剩余边界。
 尊重“停一下”：停止新修改，说明仍在后台执行的下载、监视或 GitHub CI；
