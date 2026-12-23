@@ -1,5 +1,22 @@
 {
   "nodes": {
+    "denial-apps-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798028405,
+        "narHash": "sha256-8iImC5+6lGecvppL1lKWMx0c7G/QYA+NI/bXel7e3k0=",
+        "owner": "denialwm",
+        "repo": "denial-apps",
+        "rev": "e77209f0d817024ef86d5312b367b54647f82d6d",
+        "type": "github"
+      },
+      "original": {
+        "owner": "denialwm",
+        "repo": "denial-apps",
+        "rev": "e77209f0d817024ef86d5312b367b54647f82d6d",
+        "type": "github"
+      }
+    },
     "denial-src": {
       "flake": false,
       "locked": {
@@ -35,6 +52,7 @@
     },
     "root": {
       "inputs": {
+        "denial-apps-src": "denial-apps-src",
         "denial-src": "denial-src",
         "nixpkgs": "nixpkgs",
         "u-boot-efi-internal-src": "u-boot-efi-internal-src",

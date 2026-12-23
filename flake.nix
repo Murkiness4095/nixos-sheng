@@ -30,6 +30,12 @@
       url = "github:denialwm/denial/v0.7.7";
       flake = false;
     };
+    denial-apps-src = {
+      # Bumped by scripts/update-denial-apps (scheduled CI proposes the PR);
+      # the published ARM64 packages are built from this exact commit.
+      url = "github:denialwm/denial-apps/e77209f0d817024ef86d5312b367b54647f82d6d";
+      flake = false;
+    };
 
     # Not a flake; buildUBoot just needs the tree. Override to iterate
     # without pushing: nix build .#u-boot --override-input u-boot-src ../u-boot
@@ -47,6 +53,7 @@
       u-boot-efi-src,
       u-boot-efi-internal-src,
       denial-src,
+      denial-apps-src,
     }:
     let
       # Building for this on anything else needs a remote builder.
@@ -313,6 +320,10 @@
           nixpkgs.overlays = [
             (final: prev: {
               denial = prev.callPackage ./packages/denial { src = denial-src; };
+              denialApps = prev.callPackage ./packages/denial-apps {
+                src = denial-apps-src;
+                manifest = builtins.fromJSON (builtins.readFile ./packages/denial-apps/release.json);
+              };
             })
           ];
         };
@@ -429,6 +440,10 @@
               efiEspLabel = "sheng-esp-absent";
             };
             mdss-test-module = pkgs.callPackage ./packages/kernel/mdss-test-module { };
+            denial-apps = pkgs.callPackage ./packages/denial-apps {
+              src = denial-apps-src;
+              manifest = builtins.fromJSON (builtins.readFile ./packages/denial-apps/release.json);
+            };
           }
           // nixpkgs.lib.mapAttrs' (
             name: system: nixpkgs.lib.nameValuePair "nixos-${name}" system.config.system.build.shengImage

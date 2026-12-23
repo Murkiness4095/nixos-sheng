@@ -480,6 +480,23 @@ needed: import `nixosModules.denial` and set
 points rebuilds at `nixos-sheng.cachix.org`, so the Denial closure is
 substituted instead of rebuilt.
 
+Native Denial apps are a separate opt-in package. Add the exported package to
+`environment.systemPackages` in the host configuration:
+
+```nix
+environment.systemPackages = [
+  inputs.nixos-sheng.packages.aarch64-linux.denial-apps
+];
+```
+
+The package includes Calls, Camera, Clock, Files, Gallery, Messages, Packages
+and Sensors, built and published for ARM64 by Denial's official phone package
+repository. Its package filenames and hashes are recorded in
+`packages/denial-apps/release.json`; the source commit is pinned separately as
+`denial-apps-src` in `flake.lock`. The scheduled **Update dependencies** workflow
+checks both the source and published packages every 15 minutes and proposes an
+update PR. This is independent of the Denial compositor and Droidloom updates.
+
 Denial 0.7.7 reads orientation from `iio-sensor-proxy` when `org.steinerd` is
 not on the bus. sheng's firmware stack already provides that service, so no
 private sensor bridge is installed.
