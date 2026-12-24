@@ -27,7 +27,7 @@
     denial-src = {
       # Bumped by scripts/update-denial-source (scheduled CI proposes the PR);
       # flake.lock pins the exact commit.
-      url = "github:denialwm/denial/v0.7.7";
+      url = "github:denialwm/denial/v0.7.10";
       flake = false;
     };
     denial-apps-src = {

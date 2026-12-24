@@ -11,7 +11,7 @@
 }:
 
 let
-  version = "0.7.7";
+  version = "0.7.10";
   system = pkgs.stdenv.hostPlatform.system;
   # Flake inputs reach modules as context-carrying strings; lib.fileset wants
   # a real path.
@@ -20,13 +20,13 @@ let
   assets = {
     x86_64-linux = {
       arch = "x86_64";
-      shell = "sha256-k6XJAE2/LwhcI5zjrlGmRRDEzw7FeKiB7so3OTXh6Tg=";
-      engine = "sha256-BP8cVSqGAMUi02D0V/CyCV3Iw3OROl3AaCdk+wYKS8M=";
+      shell = "sha256-b3QdeKCyXu3M5bYQRi3G8mdYnlruKps2EASDCUSbEdI=";
+      engine = "sha256-19QXM2H/GztUhR4EPvu0dWo4XhgNNO+JIKgYXWr0+xI=";
     };
     aarch64-linux = {
       arch = "aarch64";
-      shell = "sha256-nJyvOKXhV3JaTWVn2iTH5wJ1KdPkTfIwSCzt3xOspTk=";
-      engine = "sha256-EFEXEQO5ViksHUE4fPo/B6COsjrfW5DrtsfDtUIbuKg=";
+      shell = "sha256-UKr5/Li1bxlgqM8nmKcSajnUKD3o4APcEeI2Wnm1RdE=";
+      engine = "sha256-kIdzztm69R+1VdXxvNiUWIyZ3p+h8fZBWlDNaTGtBf8=";
     };
   };
 in
