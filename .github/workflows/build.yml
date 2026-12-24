@@ -180,6 +180,21 @@ jobs:
           nix build -L '.#nixosConfigurations.sheng-denial.config.programs.denial.package^*' \
             -o result-denial-package --print-out-paths > denial-cache/denial-outputs.txt
 
+      - name: Publish Denial apps and their source archives to Cachix
+        if: github.repository == 'Murkiness4095/nixos-sheng' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          # The upstream phone repo prunes historical archives. Preserve the
+          # fixed-output inputs too, so a rebuild can reuse them after pruning.
+          sources=$(nix eval --json .#denial-apps.srcs --apply 'map (src: src.drvPath)' | jq -er '.[]')
+          mapfile -t source_drvs <<< "$sources"
+          paths=$(nix-store --realise "${source_drvs[@]}")
+          mapfile -t source_paths <<< "$paths"
+          nix run --inputs-from . nixpkgs#cachix -- push nixos-sheng \
+            "$(readlink -f result-denial-apps)" "${source_paths[@]}"
+
       - name: Publish Denial outputs to Cachix
         if: github.repository == 'Murkiness4095/nixos-sheng' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
