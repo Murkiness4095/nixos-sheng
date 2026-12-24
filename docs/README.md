@@ -469,7 +469,7 @@ Desktop image hostnames match their flake configuration names: `sheng-denial`
 and `sheng-dual-denial`. Keep the corresponding configuration when rebuilding;
 selecting `#sheng` or `#sheng-dual` selects the CLI variant. The Denial image starts its mobile
 shell by default (`DENIAL_SHELL_PROFILE=mobile` in `/etc/denial/session.conf`);
-remove that line to use Denial's desktop shell. Denial 0.7.7 comes from
+remove that line to use Denial's desktop shell. Denial 0.7.10 comes from
 upstream's release bundles plus a compositor built in this flake; CI publishes
 the built Denial closure to `nixos-sheng.cachix.org`.
 
@@ -498,7 +498,7 @@ not NixOS packages. Its package filenames and hashes are recorded in
 checks both the source and published packages every 15 minutes and proposes an
 update PR. This is independent of the Denial compositor and Droidloom updates.
 
-Denial 0.7.7 reads orientation from `iio-sensor-proxy` when `org.steinerd` is
+Denial 0.7.10 reads orientation from `iio-sensor-proxy` when `org.steinerd` is
 not on the bus. sheng's firmware stack already provides that service, so no
 private sensor bridge is installed.
 
