@@ -20,12 +20,12 @@ rev=$(git ls-remote "$upstream" refs/heads/main | awk '{print $1}')
 db=$(mktemp)
 trap 'rm -f "$db"' EXIT
 curl --fail --silent --show-error --location "$repo/denial-phone.db" | zstd -dc > "$db"
-descriptions=$(bsdtar -tf "$db" | grep '/desc$')
+descriptions=$(tar -tf "$db" | grep '/desc$')
 version=
 for name in "${names[@]}"; do
   block=
   while IFS= read -r description; do
-    candidate=$(bsdtar -xOf "$db" "$description")
+    candidate=$(tar -xOf "$db" "$description")
     if awk -v name="$name" '$0=="%NAME%" {getline; if ($0==name) found=1} END {exit !found}' <<< "$candidate"; then
       block=$candidate
       break
@@ -68,5 +68,6 @@ if [[ ${1:-} == --check ]]; then
   echo "denial-apps update available: $rev ($version)"
   exit 0
 fi
-mv "$release" "$file"
+sed -i -E "s|(github:denialwm/denial-apps/)[0-9a-f]{40}|\1$rev|" flake.nix
 nix flake update denial-apps-src
+mv "$release" "$file"
