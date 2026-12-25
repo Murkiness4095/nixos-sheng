@@ -33,7 +33,7 @@
     denial-apps-src = {
       # Bumped by scripts/update-denial-apps (scheduled CI proposes the PR);
       # the published ARM64 packages are built from this exact commit.
-      url = "github:denialwm/denial-apps/8ddbc4a2837b63fd9d6f862a7705cdcc6db5cc54";
+      url = "github:denialwm/denial-apps/1a91d9e3749c487d2a04b1e8fa43e889bb9f244f";
       flake = false;
     };
 
