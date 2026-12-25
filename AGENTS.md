@@ -36,3 +36,4 @@ English · [简体中文](./AGENTS.zh-CN.md)
 - Keep a hardware change small, use CI, test a candidate generation, verify rollback, then update the status and handover documents. Avoid rewriting the bootloader to address an unlocalized black-screen report.
 - Keep Linux-root and Android-root paths distinct in examples. Read each ROM's flashing scripts before invoking any part of them.
 - For docs-only changes, check facts, relative links and `git diff --check`; do not rebuild a kernel merely to validate prose.
+- For changes authorized to land, follow [the PR delivery workflow](docs/DEVELOPMENT.md#delivering-changes-to-main): open the PR with `automerge` rather than pushing a bare branch, leave required checks to block failed candidates, and verify the merge and branch cleanup before reporting delivery. Keep push-only and review-only requests separate.

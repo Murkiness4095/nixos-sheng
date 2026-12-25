@@ -1,19 +1,23 @@
 name: auto-merge
 
 on:
-  pull_request:
-    types: [opened, reopened, labeled, synchronize, ready_for_review]
+  # Run only the base branch's workflow. Never check out or execute PR code
+  # in this workflow: it has access to the merge App's credentials.
+  pull_request_target:
+    types: [opened, reopened, labeled, unlabeled, synchronize, ready_for_review, converted_to_draft]
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
-  enable:
+  reconcile:
     if: >-
       github.event.pull_request.base.ref == 'main' &&
-      !github.event.pull_request.draft &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      contains(github.event.pull_request.labels.*.name, 'automerge')
+      ((github.event.action == 'unlabeled' && github.event.label.name == 'automerge') ||
+       (github.event.action != 'unlabeled' &&
+        contains(github.event.pull_request.labels.*.name, 'automerge')))
+    concurrency:
+      group: auto-merge-pr-${{ github.event.pull_request.number }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -25,9 +29,22 @@ jobs:
           private-key: ${{ secrets.SHENG_UPDATE_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
-      - name: Enable auto-merge
+      - name: Reconcile auto-merge with the current PR label
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           GH_REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
-        run: gh pr merge "$PR" --auto --squash
+        run: |
+          set -euo pipefail
+          pr=$(gh pr view "$PR" --json state,baseRefName,isCrossRepository,isDraft,labels,autoMergeRequest,headRefOid)
+          if ! jq -e '.state == "OPEN" and .baseRefName == "main" and (.isCrossRepository | not)' <<< "$pr" >/dev/null; then
+            exit 0
+          fi
+          if jq -e '.isDraft == false and any(.labels[]; .name == "automerge")' <<< "$pr" >/dev/null; then
+            if jq -e '.autoMergeRequest == null' <<< "$pr" >/dev/null; then
+              head=$(jq -r '.headRefOid' <<< "$pr")
+              gh pr merge "$PR" --auto --squash --match-head-commit "$head"
+            fi
+          elif jq -e '.autoMergeRequest != null' <<< "$pr" >/dev/null; then
+            gh pr merge "$PR" --disable-auto
+          fi

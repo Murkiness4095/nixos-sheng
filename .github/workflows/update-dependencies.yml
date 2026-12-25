@@ -157,24 +157,17 @@ jobs:
           permission-pull-requests: write
       - name: Create the update PR
         if: steps.pins.outputs.changed == 'true'
-        id: pr
         uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8
         with:
           token: ${{ steps.app.outputs.token }}
           branch: automation/update-${{ matrix.dependency }}
           delete-branch: true
+          labels: automerge
           title: "Update ${{ matrix.dependency }}"
           commit-message: "Update ${{ matrix.dependency }}"
           body: |
             Scheduled dependency update. GitHub squash-merges this PR after
-            the required native ARM64 checks pass on an up-to-date branch.
-      - name: Enable auto-merge
-        if: steps.pr.outputs.pull-request-number != ''
-        env:
-          GH_TOKEN: ${{ steps.app.outputs.token }}
-          PR: ${{ steps.pr.outputs.pull-request-number }}
-          HEAD: ${{ steps.pr.outputs.pull-request-head-sha }}
-        run: gh pr merge "$PR" --auto --squash --match-head-commit "$HEAD"
+            the required single-system, dual-system and EFI checks pass.
 
   update-base:
     if: github.event_name == 'push'
