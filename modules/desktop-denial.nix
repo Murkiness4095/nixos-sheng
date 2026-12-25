@@ -23,6 +23,26 @@
 
       # The tablet panel is not a DDC monitor; do not grant I2C access for it.
       programs.denial.ddc.enable = lib.mkDefault false;
+
+      # Denial runs its own shell and rejects Noctalia's virtual-keyboard
+      # request by design; keep Noctalia for other sessions and its greeter.
+      systemd.user.services.noctalia =
+        lib.mkIf (lib.attrByPath [ "programs" "noctalia" "enable" ] false config) {
+          unitConfig.ConditionEnvironment = lib.mkDefault "!XDG_CURRENT_DESKTOP=Denial";
+        };
+
+      # The compositor owns graphical-session.target. A standalone agent must
+      # not re-create it on restart after logout (which starts Droidloom too early).
+      systemd.user.services.polkit-soteria =
+        lib.mkIf (lib.attrByPath [ "security" "soteria" "enable" ] false config) {
+          wants = lib.mkForce [ ];
+          partOf = [ "graphical-session.target" ];
+          unitConfig = {
+            Requisite = "graphical-session.target";
+            # Denial registers its own polkit agent.
+            ConditionEnvironment = "!XDG_CURRENT_DESKTOP=Denial";
+          };
+        };
     })
 
     # Image auto-login. Denial has no display manager of its own, so greetd
