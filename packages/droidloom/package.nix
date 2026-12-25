@@ -6,6 +6,7 @@
   stdenv,
   fetchurl,
   autoPatchelfHook,
+  coreutils,
   libarchive,
   libdrm,
   libgbm,
@@ -75,7 +76,7 @@ stdenv.mkDerivation {
     done
     rm -r $out/share/libalpm
     ln -s ${base}/lib/droidloom/images/images/*.img $out/lib/droidloom/images/images/
-    sed -i "s|/usr/bin/systemctl|${systemd}/bin/systemctl|g; s|/usr/bin/|$out/bin/|g" \
+    sed -i "s|/usr/bin/systemctl|${systemd}/bin/systemctl|g; s|/usr/bin/env|${coreutils}/bin/env|g; s|/usr/bin/|$out/bin/|g" \
       $out/lib/systemd/*/*.service
     runHook postInstall
   '';
