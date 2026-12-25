@@ -17,6 +17,33 @@ copy ignored private evidence under `artifacts/` into a store source snapshot.
 When transferring a source snapshot, select tracked working-tree files with
 `git ls-files`; never archive the whole workspace or upload debug backups.
 
+## Delivering changes to main
+
+For a change authorized to merge, open a PR from the topic branch with the
+`automerge` label in the same command (GitHub CLI pushes the branch if needed):
+
+```sh
+gh pr create --base main --fill --label automerge
+```
+
+For push-only or review-only work, do not add the label. Use a PR body that
+records what was verified and any remaining limitations.
+
+The `auto-merge` workflow uses the same label for maintainers and dependency
+updates. It only acts on same-repository PRs into `main`. GitHub waits for
+**Single-system ARM64**, **Dual-system ARM64**, and **EFI install bundles**,
+then squash-merges and deletes the remote branch. Do not disable auto-merge
+just because CI failed: leave the label in place, rerun a transient failure,
+or push the fix to the same PR. To intentionally pause a PR, remove the label
+or convert the PR to a draft and verify that auto-merge is off. Reapply the
+label or mark it ready again to resume.
+
+A push, an open PR, or passing CI alone is not a completed delivery. Verify
+`MERGED`, then fetch with pruning and fast-forward local `main`. GitHub does
+not remove local branches; remove only the branch whose squash merge you
+verified, after checking it has no unpublished commits. Do not bulk-delete
+branches merely because their remote tracking ref disappeared.
+
 ## Dependency update PRs
 
 The **Update dependencies** workflow runs on the default branch and can
@@ -50,9 +77,9 @@ on this repository with write access to Contents and Pull requests. Set
 `SHENG_UPDATE_APP_CLIENT_ID` as an Actions variable and
 `SHENG_UPDATE_APP_PRIVATE_KEY` as an Actions secret. The App opens the PR
 so its required single, dual and EFI checks run on the `pull_request` event.
-GitHub squash-merges the PR once those checks pass. A push to the default
-branch brings any remaining auto-merge candidates up to date and lets GitHub
-test them against the new base.
+Each proposal carries the `automerge` label. A push to the default branch
+also asks GitHub to update remaining dependency PRs with active auto-merge.
+This is best-effort; it is not a strict up-to-date branch requirement.
 
 If a required build fails, leave the PR open and keep the current pin on the
 default branch. Rerun transient download or runner failures against the same
