@@ -2,7 +2,23 @@
   name = "sheng-systemd-boot-generations";
   node.pkgsReadOnly = false;
   defaults = {
-    nixpkgs.overlays = [ (import ../modules/systemd-boot-mixed-generations.nix) ];
+    nixpkgs.overlays = [
+      (import ../modules/systemd-boot-mixed-generations.nix)
+      (final: prev: {
+        vmTools = prev.vmTools.override {
+          # vmTools copies xz and zstd into its disk-builder initrd, but not
+          # zlib. Its kernel modules are xz/zstd-compressed, not gzip.
+          # Keep the workaround local to the builder, not the guest's kmod.
+          kmod =
+            if final.lib.versionAtLeast prev.kmod.version "34.2" then
+              prev.kmod.overrideAttrs (old: {
+                mesonFlags = old.mesonFlags ++ [ (final.lib.mesonEnable "zlib" false) ];
+              })
+            else
+              prev.kmod;
+        };
+      })
+    ];
     virtualisation.useBootLoader = true;
     virtualisation.useEFIBoot = true;
     boot.loader.systemd-boot.enable = true;
