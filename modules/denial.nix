@@ -37,6 +37,9 @@ in
   };
   systemd.tmpfiles.rules = lib.mkIf config.programs.denial.enable [
     "L+ /usr/share/braun - - - - ${braun}/share/braun"
+    # Droidloom probes this upstream path before choosing Braun over the
+    # opt-in PipeWire webcam backend; D-Bus registration alone is not enough.
+    "L+ /usr/share/dbus-1/system-services/org.braun.service - - - - ${braun}/share/dbus-1/system-services/org.braun.service"
   ];
 
   # Denial Settings reads the battery and the power profiles from these two.
