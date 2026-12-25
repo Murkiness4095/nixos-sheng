@@ -43,6 +43,20 @@ in
     # sheng-fingerprint's drop-in expects the distro to provide fprintd.
     services.fprintd.enable = true;
 
+    # greetd delegates authentication to login by default. Keep the same
+    # password and keyring rules, but do not stall password greeters waiting
+    # for fprintd to time out.
+    security.pam.services.greetd = lib.mkIf config.services.greetd.enable {
+      fprintAuth = lib.mkDefault false;
+      rules.auth = lib.mkIf config.security.shadow.enable (
+        lib.mkForce (
+          lib.mapAttrs (_: rule: builtins.removeAttrs rule [ "name" "settings" ]) (
+            builtins.removeAttrs config.security.pam.services.login.rules.auth [ "fprintd" ]
+          )
+        )
+      );
+    };
+
     # The driver's own default is an FHS path, and a missing trusted app
     # surfaces as a misleading "Print was not found".
     systemd.services.fprintd.environment.FPC1553_TA_PATH = "/run/current-system/firmware/fpcsheng.elf";

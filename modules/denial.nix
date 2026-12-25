@@ -11,6 +11,7 @@
 }:
 
 let
+  braun = pkgs.callPackage ../packages/braun { };
   useFcitx =
     pkgs.stdenv.hostPlatform.isAarch64
     && config.programs.denial.enable
@@ -19,6 +20,24 @@ let
 in
 {
   programs.denial.package = lib.mkDefault pkgs.denial;
+
+  # denial-apps Camera and Droidloom talk to org.braun.Camera1 on the system bus.
+  environment.systemPackages = lib.mkIf config.programs.denial.enable [ braun ];
+  services.dbus.packages = lib.mkIf config.programs.denial.enable [ braun ];
+  systemd.packages = lib.mkIf config.programs.denial.enable [ braun ];
+  users.groups.braun = lib.mkIf config.programs.denial.enable { };
+  users.users.braun = lib.mkIf config.programs.denial.enable {
+    isSystemUser = true;
+    description = "Camera service";
+    group = "braun";
+    extraGroups = [
+      "video"
+      "render"
+    ];
+  };
+  systemd.tmpfiles.rules = lib.mkIf config.programs.denial.enable [
+    "L+ /usr/share/braun - - - - ${braun}/share/braun"
+  ];
 
   # Denial Settings reads the battery and the power profiles from these two.
   services.upower.enable = lib.mkIf config.programs.denial.enable (lib.mkDefault true);
