@@ -114,6 +114,17 @@ Android 与 NixOS 的配对数据库各自独立，本轮没有实现两边配�
 这些项目按 [TODO](../TODO.md) 的验收标准推进。Android OTA 自动化已按用户决定排除，
 后续采用 [选择性重刷 Android](dual-boot.md#android-维护策略选择性重刷)。
 
+## 2026-12-26：Droidloom 摄像头发现
+
+B 槽 `linux` 上的已更新系统（含 PR #77）中，`org.braun.Camera1` 已可激活，
+Braun 枚举主摄 `s5kjn1` 和前摄 `ov32d40`，但 Droidloom 0.1.0-73 的
+`adb shell dumpsys media.camera` 报告 0 个设备。Droidloom 以
+`/usr/share/dbus-1/system-services/org.braun.service` 是否存在来选择 Braun；
+NixOS 的 D-Bus 注册本身并不提供这个固定路径。临时补上链接、仅重启
+`droidloom-devices.service` 后，Android 报告 2 个设备，无需重启容器。
+用户重新打开 Brave 同步扫码页后确认预览恢复；未验证实际识码或完成同步。
+Denial 模块声明同一兼容链接；本次实机结果来自临时链接，未用新世代复测。
+
 ## 2026-11-08：普通用户 PipeWire 补测与桌面镜像边界
 
 个人 Niri 系统 `/nix/store/v6sdp26sdgnffxcrk2pgdriapf9syd10-nixos-system-sheng-26.11.20261103.1d06008`
