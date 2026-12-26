@@ -1,9 +1,9 @@
 name: auto-merge
 
 on:
-  # Run only the base branch's workflow. Never check out or execute PR code
-  # in this workflow: it has access to the merge App's credentials.
-  pull_request_target:
+  # This public repository's Actions policy blocks pull_request_target.
+  # Use pull_request and never check out or execute PR code in this workflow.
+  pull_request:
     types: [opened, reopened, labeled, unlabeled, synchronize, ready_for_review, converted_to_draft]
 
 permissions: {}
