@@ -1,6 +1,6 @@
 {
   "repository": "https://packages.denialwm.org/phone/aarch64",
-  "source": "8ddbc4a2837b63fd9d6f862a7705cdcc6db5cc54",
+  "source": "1a91d9e3749c487d2a04b1e8fa43e889bb9f244f",
   "version": "2026.12.23.r276",
   "packages": {
     "denial-app-calls": {
