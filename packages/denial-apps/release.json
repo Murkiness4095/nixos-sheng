@@ -1,6 +1,6 @@
 {
   "repository": "https://packages.denialwm.org/phone/aarch64",
-  "source": "cdd88e03da1fd0234648dd07ac9625e5ea92ddb5",
+  "source": "862ba2c8bea62dacbc1e41dcdeff122ecc8b5325",
   "version": "2026.12.30.r375-2-aarch64.pkg.tar.zst",
   "packages": {
     "denial-app-camera": {
